@@ -6,11 +6,13 @@ import EquipmentLayout from "../components/EquipmentLayout";
 import { HealthStatusBadge } from "../components/EquipmentHealthAssessment";
 import { HEALTH_LABELS } from "../utils/healthStatus";
 import AddEquipmentModal from "../components/AddEquipmentModal";
+import ActionDialog from "../components/ActionDialog";
 import DeleteEquipmentModal from "../components/DeleteEquipmentModal";
 
 import {
   deleteEquipment,
   getAllEquipment,
+  updateEquipment,
 } from "../services/equipmentService";
 
 function EquipmentIcon({ type }) {
@@ -88,9 +90,32 @@ export default function Equipment({ defaultAddOpen = false }) {
   const [deleting, setDeleting] = useState(null);
   const [deleteError, setDeleteError] = useState("");
   const [pendingDelete, setPendingDelete] = useState(null);
+  const [pendingDeactivation, setPendingDeactivation] = useState(null);
+  const [changingStatus, setChangingStatus] = useState(null);
+  const [statusError, setStatusError] = useState("");
+
+  async function changeEquipmentStatus(item) {
+    if (changingStatus !== null || deleting !== null) return;
+
+    const nextStatus = item.status === "active" ? "inactive" : "active";
+    setChangingStatus(item.id);
+    setStatusError("");
+    setSuccess("");
+    try {
+      const updated = await updateEquipment(item.id, { status: nextStatus });
+      setEquipment((previous) => previous.map((record) =>
+        record.id === item.id ? { ...record, status: updated.status } : record
+      ));
+      setSuccess(`${item.name} is now ${updated.status}.`);
+    } catch (err) {
+      setStatusError(err.message);
+    } finally {
+      setChangingStatus(null);
+    }
+  }
 
   async function removeEquipment(item) {
-    if (deleting !== null) return;
+    if (deleting !== null || changingStatus !== null) return;
 
     setDeleting(item.id);
     setDeleteError("");
@@ -112,20 +137,55 @@ export default function Equipment({ defaultAddOpen = false }) {
     }
   }
 
-  function deleteButton(item) {
+  function equipmentActions(item) {
+    const action = item.status === "active" ? "Deactivate" : "Activate";
+    const menuId = `equipment-actions-${item.id}`;
+    const updating = changingStatus === item.id || deleting === item.id;
+
+    function closeActions(event) {
+      const menu = event.currentTarget.closest("[popover]");
+      menu.hidePopover();
+      menu.previousElementSibling.focus({ preventScroll: true });
+    }
+
     return (
-      <button
-        type="button"
-        className="equipment-delete-btn"
-        disabled={deleting !== null}
-        onClick={() => {
-          setDeleteError("");
-          setPendingDelete(item);
-        }}
-        aria-label={`Delete ${item.name} (${item.identifier})`}
-      >
-        {deleting === item.id ? "Deleting..." : "Delete"}
-      </button>
+      <div className="equipment-item-actions">
+        <Link
+          className="equipment-details-btn"
+          to={`/equipment/${item.id}`}
+          aria-label={`View details for ${item.name}`}
+        >
+          View details <span aria-hidden="true">→</span>
+        </Link>
+        <button
+          type="button"
+          className="equipment-more-btn"
+          popoverTarget={menuId}
+          aria-label={`More actions for ${item.name} (${item.identifier})`}
+          disabled={changingStatus !== null || deleting !== null}
+        >
+          <span aria-hidden="true">{updating ? "…" : "•••"}</span>
+        </button>
+        <div id={menuId} popover="auto" className="equipment-action-menu">
+          <button type="button" onClick={(event) => {
+            closeActions(event);
+            if (item.status === "active") {
+              setPendingDeactivation(item);
+            } else {
+              void changeEquipmentStatus(item);
+            }
+          }}>
+            {action}
+          </button>
+          <button type="button" className="equipment-action-delete" onClick={(event) => {
+            closeActions(event);
+            setDeleteError("");
+            setPendingDelete(item);
+          }}>
+            Delete
+          </button>
+        </div>
+      </div>
     );
   }
 
@@ -224,12 +284,7 @@ export default function Equipment({ defaultAddOpen = false }) {
     <EquipmentLayout>
       <div className="equipment-registry">
         <header className="equipment-header">
-          <div>
-            <h1>Equipment</h1>
-            <p>
-              Register, edit and track every machine NexaSense inspects.
-            </p>
-          </div>
+          <h1>Equipment</h1>
 
           <button
             className="equipment-add-btn"
@@ -244,12 +299,12 @@ export default function Equipment({ defaultAddOpen = false }) {
             {success}
           </p>
         )}
+        {statusError && <p className="equipment-error" role="alert">{statusError}</p>}
 
+        <section className="equipment-registry-panel" aria-label="Equipment registry">
         <div className="equipment-toolbar">
           <label className="equipment-search">
-            <span className="equipment-sr-only">
-              Search equipment by name or ID
-            </span>
+            <span>Search</span>
 
             <svg
               aria-hidden="true"
@@ -265,13 +320,14 @@ export default function Equipment({ defaultAddOpen = false }) {
             <input
               type="search"
               placeholder="Name or ID"
+              aria-label="Search equipment by name or ID"
               value={query}
               onChange={(e) => filter(setQuery, e.target.value)}
             />
           </label>
 
           <label className="equipment-filter">
-            <span>Type:</span>
+            <span>Type</span>
             <select
               aria-label="Filter by type"
               value={type}
@@ -285,7 +341,7 @@ export default function Equipment({ defaultAddOpen = false }) {
           </label>
 
           <label className="equipment-filter">
-            <span>Location:</span>
+            <span>Location</span>
             <select
               aria-label="Filter by location"
               value={location}
@@ -299,7 +355,7 @@ export default function Equipment({ defaultAddOpen = false }) {
           </label>
 
           <label className="equipment-filter">
-            <span>Health:</span>
+            <span>Health</span>
             <select
               aria-label="Filter by health"
               value={health}
@@ -313,7 +369,7 @@ export default function Equipment({ defaultAddOpen = false }) {
           </label>
 
           <label className="equipment-filter">
-            <span>Status:</span>
+            <span>Status</span>
             <select aria-label="Filter by status" value={status} onChange={event => filter(setStatus, event.target.value)}>
               <option value="">All</option>
               <option value="active">Active</option>
@@ -323,8 +379,19 @@ export default function Equipment({ defaultAddOpen = false }) {
         </div>
 
         <div className="equipment-view-row">
+          <div className="equipment-results-meta">
+            {!loading && !error && <span role="status">{filtered.length} {filtered.length === 1 ? "result" : "results"}</span>}
+            {hasFilters && <button type="button" onClick={() => {
+              setQuery("");
+              setType("");
+              setLocation("");
+              setHealth("");
+              filter(setStatus, "active");
+            }}>Reset filters</button>}
+          </div>
           <div
             className="equipment-view-toggle"
+            role="group"
             aria-label="Equipment view"
           >
             {["table", "cards"].map((mode) => (
@@ -376,12 +443,9 @@ export default function Equipment({ defaultAddOpen = false }) {
                     : "Add your first machine to keep its profile and inspection information in one place."}
                 </p>
 
-                <button
-                  className="equipment-add-btn"
-                  onClick={() => setAdding(true)}
-                >
-                  + Add equipment
-                </button>
+                {!hasFilters && equipment.length === 0 && (
+                  <button className="equipment-add-btn" onClick={() => setAdding(true)}>Add equipment</button>
+                )}
               </div>
             ) : view === "table" ? (
               <div className="equipment-table-wrap">
@@ -411,11 +475,7 @@ export default function Equipment({ defaultAddOpen = false }) {
                       <th>Health</th>
                       <th>Last inspection</th>
                       <th>Status</th>
-                      <th>
-                        <span className="equipment-sr-only">
-                          Actions
-                        </span>
-                      </th>
+                      <th className="equipment-action-heading">Actions</th>
                     </tr>
                   </thead>
 
@@ -447,26 +507,12 @@ export default function Equipment({ defaultAddOpen = false }) {
                         </td>
 
                         <td>
-                          <span className="equipment-table-status">
+                          <span className={`equipment-badge ${item.status}`}>
                             {item.status}
                           </span>
                         </td>
 
-                        <td>
-                          <div className="equipment-item-actions">
-
-                            <Link
-                              className="equipment-details-btn"
-                              to={`/equipment/${item.id}`}
-                              aria-label={`View details for ${item.name}`}
-                            >
-                              View details
-                              <span aria-hidden="true"> →</span>
-                            </Link>
-
-                            {deleteButton(item)}
-                          </div>
-                        </td>
+                        <td>{equipmentActions(item)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -484,7 +530,7 @@ export default function Equipment({ defaultAddOpen = false }) {
                         type={item.equipment_type}
                       />
 
-                      <span className="equipment-badge active">
+                      <span className={`equipment-badge ${item.status}`}>
                         {item.status}
                       </span>
                     </div>
@@ -511,23 +557,13 @@ export default function Equipment({ defaultAddOpen = false }) {
                       Last inspection · <LastInspection timestamp={item.last_inspection_at} />
                     </p>
 
-                    <div className="equipment-item-actions">
-
-                      <Link
-                        className="equipment-view-btn"
-                        to={`/equipment/${item.id}`}
-                      >
-                        View details →
-                      </Link>
-
-                      {deleteButton(item)}
-                    </div>
+                    {equipmentActions(item)}
                   </article>
                 ))}
               </div>
             )}
 
-            <footer className="equipment-pagination">
+            {pages > 1 && <footer className="equipment-pagination">
               <span>
                 {filtered.length
                   ? `Showing ${(currentPage - 1) * 8 + 1}–${Math.min(
@@ -556,9 +592,10 @@ export default function Equipment({ defaultAddOpen = false }) {
                   Next
                 </button>
               </div>
-            </footer>
+            </footer>}
           </>
         )}
+        </section>
       </div>
 
       {adding && (
@@ -579,6 +616,18 @@ export default function Equipment({ defaultAddOpen = false }) {
             }
           }}
           onConfirm={() => removeEquipment(pendingDelete)}
+        />
+      )}
+      {pendingDeactivation && (
+        <ActionDialog
+          title="Deactivate equipment?"
+          description={<>You won’t be able to start new inspections for <strong>{pendingDeactivation.name} ({pendingDeactivation.identifier})</strong> until it is active again.</>}
+          confirmLabel="Deactivate equipment"
+          onDismiss={() => setPendingDeactivation(null)}
+          onConfirm={() => {
+            void changeEquipmentStatus(pendingDeactivation);
+            setPendingDeactivation(null);
+          }}
         />
       )}
     </EquipmentLayout>

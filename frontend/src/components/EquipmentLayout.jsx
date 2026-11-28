@@ -1,5 +1,5 @@
 ﻿
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Link, NavLink, useNavigate, useOutletContext } from "react-router-dom";
 import InspectionReminders from "./InspectionReminders.jsx";
 import { logoutUser } from "../services/authService.js";
@@ -14,7 +14,10 @@ function AccountMenu() {
   const { user } = useOutletContext() ?? {};
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
+  const panelId = useId();
   if (!user) return null;
+  const name = user.full_name || user.email;
+  const initials = name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
 
   async function logout() {
     setBusy(true);
@@ -25,14 +28,18 @@ function AccountMenu() {
     }
   }
 
-  return <details className="equipment-account">
-    <summary>{user.full_name}</summary>
-    <div className="equipment-account-panel">
-      <strong>{user.email}</strong>
+  return <div className="equipment-account">
+    <button type="button" className="equipment-account-trigger" popoverTarget={panelId} aria-label={`Account for ${name}`}>
+      <span className="equipment-account-initials" aria-hidden="true">{initials}</span>
+      <span className="equipment-account-name">{name}</span>
+    </button>
+    <div className="equipment-account-panel" id={panelId} popover="auto">
+      <strong>{name}</strong>
+      <span>{user.email}</span>
       <span>{user.role}</span>
       <button type="button" onClick={logout} disabled={busy}>{busy ? "Logging out…" : "Log out"}</button>
     </div>
-  </details>;
+  </div>;
 }
 
 export default function EquipmentLayout({
@@ -80,7 +87,10 @@ export default function EquipmentLayout({
       <div className="equipment-workspace-body">
         {/* Top Navigation */}
         <div className="equipment-topbar">
-          <span><Link to="/dashboard">Home</Link> / <span>{breadcrumb}</span></span>
+          <nav className="equipment-breadcrumb" aria-label="Breadcrumb">
+            {breadcrumb !== "Dashboard" && <><Link to="/dashboard">Home</Link><span aria-hidden="true">/</span></>}
+            <span aria-current="page">{breadcrumb}</span>
+          </nav>
           <div className="equipment-topbar-actions"><InspectionReminders /><AccountMenu /></div>
         </div>
 

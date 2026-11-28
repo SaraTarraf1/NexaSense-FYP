@@ -90,9 +90,10 @@ export function startScheduledInspection(inspectionId) {
 
 
 // GET /api/inspections
-export async function getAllInspections() {
+export async function getAllInspections({ signal } = {}) {
   return inspectionRequest("", {
     method: "GET",
+    signal,
   });
 }
 

@@ -24,7 +24,10 @@ function Metrics({ overview }) {
   const { equipment, alerts, inspections } = overview;
   return <div className="ops-metrics">
     <article className="ops-card ops-metric">
-      <Link to="/equipment">Registered equipment</Link><strong>{equipment.total}</strong>
+      <div className="ops-metric-header"><Link to="/equipment">Registered equipment</Link>
+        <Link className="ops-metric-action" to="/equipment/new">Add equipment</Link>
+      </div>
+      <strong>{equipment.total}</strong>
       <p>{equipment.active} active · {equipment.inactive} inactive</p>
     </article>
     <article className="ops-card ops-metric">
@@ -32,23 +35,28 @@ function Metrics({ overview }) {
       <p><span className="ops-warning">{alerts.warning} warning</span> · <span className="ops-critical">{alerts.critical} critical</span></p>
     </article>
     <article className="ops-card ops-metric">
-      <Link to="/inspections">Inspections in progress</Link><strong>{inspections.active}</strong>
+      <div className="ops-metric-header"><Link to="/inspections">Inspections in progress</Link>
+        <Link className="ops-metric-action" to="/inspections">New inspection</Link>
+      </div>
+      <strong>{inspections.active}</strong>
       <p>{inspections.scheduled} scheduled · {inspections.completed} completed</p>
     </article>
   </div>;
 }
 
 function HealthDistribution({ counts, total }) {
+  const recordedStatuses = Object.keys(HEALTH_LABELS).filter(status => counts[status] > 0);
   return <section className="ops-card">
     <h2>Equipment health</h2>
     <p>Latest recorded assessment per equipment.</p>
-    {total > 0 && <div className="ops-health-bar" aria-hidden="true">
-      {Object.keys(HEALTH_LABELS).map(status => counts[status] > 0 &&
-        <span key={status} className={status} style={{ flexGrow: counts[status] }} />)}
-    </div>}
-    <ul className="ops-health-legend">{Object.keys(HEALTH_LABELS).map(status =>
-      <li key={status}><HealthStatusBadge status={status} /><strong>{counts[status]}</strong></li>
-    )}</ul>
+    {total > 0 ? <>
+      <div className="ops-health-bar" aria-hidden="true">
+        {recordedStatuses.map(status => <span key={status} className={status} style={{ flexGrow: counts[status] }} />)}
+      </div>
+      <ul className="ops-health-legend">{recordedStatuses.map(status =>
+        <li key={status}><HealthStatusBadge status={status} /><strong>{counts[status]}</strong></li>
+      )}</ul>
+    </> : <p>No equipment registered.</p>}
   </section>;
 }
 
@@ -58,9 +66,14 @@ function Attention({ items }) {
     {items.length === 0 ? <p>No equipment currently requires attention.</p> :
       <ul className="ops-attention-list">{items.map(item => <li key={item.equipment_id}>
         <div><Link to={`/equipment/${item.equipment_id}`}>{item.equipment_name}</Link>
-          <p>{item.reasons.join(" · ")}</p></div>
-        <div><HealthStatusBadge status={item.health_status} />
-          {item.open_alerts > 0 && <Link to={`/alerts?equipment=${item.equipment_id}&status=open`}>{item.open_alerts} open</Link>}
+          <p className="ops-recorded-health">Recorded health <HealthStatusBadge status={item.health_status} /></p>
+          {item.reasons.some(reason => reason !== "Open alerts") && (
+            <p>{item.reasons.filter(reason => reason !== "Open alerts").join(" · ")}</p>
+          )}
+        </div>
+        <div>{item.open_alerts > 0 && <Link className="ops-alert-link" to={`/alerts?equipment=${item.equipment_id}&status=open`}>
+          {item.open_alerts} open {item.open_alerts === 1 ? "alert" : "alerts"} →
+        </Link>}
         </div>
       </li>)}</ul>}
   </section>;
@@ -100,7 +113,7 @@ function Monitoring({ snapshots, connection }) {
 
 function RecentInspections({ items, counts }) {
   return <section className="ops-card">
-    <div className="ops-section-header"><h2>Recent inspection activity</h2><Link to="/inspections">All inspections</Link></div>
+    <div className="ops-section-header"><h2>Recent inspection activity</h2><Link to="/inspections">All inspections →</Link></div>
     <ul className="ops-inspection-totals">{Object.entries(inspectionLabels).map(([status, label]) =>
       <li key={status}><InspectionStatus status={status} /> <strong aria-label={`${counts[status]} ${label.toLowerCase()}`}>{counts[status]}</strong></li>
     )}</ul>
@@ -113,6 +126,10 @@ function RecentInspections({ items, counts }) {
         <td>{time(item.started_at)}</td><td>{time(item.activity_at)}</td>
       </tr>)}</tbody>
     </table></div> : <p>No inspection activity recorded.</p>}
+    <footer className="ops-activity-links">
+      <Link to="/history">Analyze history</Link>
+      <Link to="/reports">Generate report</Link>
+    </footer>
   </section>;
 }
 
@@ -121,20 +138,17 @@ export default function Dashboard() {
   return <EquipmentLayout breadcrumb="Dashboard">
     <div className="ops-dashboard">
       <header className="ops-header">
-        <div><h1>Inspection dashboard</h1><p>Equipment condition, inspection activity, and maintenance follow-up.</p></div>
-        <div className="ops-actions">
-          <Link className="ops-action-primary" to="/equipment/new">Register equipment</Link>
-          <Link to="/inspections">Start or schedule inspection</Link>
-          <Link to="/history">Analyze history</Link>
-          <Link to="/reports">Generate report</Link>
+        <div className="ops-heading">
+          <h1>Dashboard</h1>
+          {data && !connection.error && <MonitoringConnection {...connection} />}
         </div>
       </header>
-      <MonitoringConnection {...connection} />
+      {(!data || connection.error) && <MonitoringConnection {...connection} />}
       {data && <>
         <Metrics overview={data} />
         <div className="ops-health-attention">
-          <HealthDistribution counts={data.health} total={data.equipment.total} />
           <Attention items={data.attention} />
+          <HealthDistribution counts={data.health} total={data.equipment.total} />
         </div>
         <Monitoring snapshots={data.monitoring} connection={connection} />
         <RecentInspections items={data.recent_inspections} counts={data.inspections} />

@@ -125,7 +125,7 @@ function EquipmentAlertItem({ equipmentId, alert, onClosed }) {
               <span>{ALERT_TYPES[alert.event_type]}</span>
               <span>{alert.status === "open" ? "Open" : "Closed"}</span>
               {notificationStatus && (
-                <span data-delivery={notificationStatus}>Notification {notificationStatus}</span>
+                <span className="equipment-alert-delivery-status" data-delivery={notificationStatus}>Notification {notificationStatus}</span>
               )}
             </span>
             <strong>{alert.description}</strong>
@@ -159,7 +159,7 @@ function EquipmentAlertItem({ equipmentId, alert, onClosed }) {
   );
 }
 
-export default function EquipmentAlerts({ equipmentId, status }) {
+export default function EquipmentAlerts({ equipmentId, equipmentName, status }) {
   const [beforeId, setBeforeId] = useState(null);
   const [page, setPage] = useState(null);
   const [error, setError] = useState("");
@@ -215,7 +215,8 @@ export default function EquipmentAlerts({ equipmentId, status }) {
   return (
     <section className="eq-detail-card equipment-alerts" aria-labelledby="equipment-alerts-heading">
       <header className="eq-card-heading">
-        <h2 id="equipment-alerts-heading">Equipment alerts</h2>
+        <h2 id="equipment-alerts-heading">{status === "open" ? "Open alerts" : status === "closed" ? "Closed alerts" : "Equipment alerts"}</h2>
+        {equipmentName && <Link to={`/equipment/${equipmentId}`}>{equipmentName} →</Link>}
       </header>
       {!page && !error && <p role="status">Loading alerts…</p>}
       {error && (
@@ -231,8 +232,7 @@ export default function EquipmentAlerts({ equipmentId, status }) {
       )}
       {page?.items.length === 0 && (
         <div className="eq-detail-empty">
-          <h3>{beforeId === null ? "No alerts recorded" : "No older alerts"}</h3>
-          {beforeId === null && <p>Alerts appear here when an inspection detects an anomaly or a potential fault.</p>}
+          <h3>{beforeId !== null ? "No older alerts" : status ? `No ${status} alerts` : "No alerts recorded"}</h3>
         </div>
       )}
       {page?.items.length > 0 && (

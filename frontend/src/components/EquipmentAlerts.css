@@ -2,6 +2,10 @@
   font-size: 18px;
 }
 
+.equipment-alerts > header { flex-wrap: wrap; }
+.equipment-alerts > header a { font-size: 13px; }
+.equipment-alerts .eq-detail-empty { margin-top: 12px; }
+
 .equipment-alert-list,
 .equipment-alert-evidence-list,
 .equipment-alert-delivery-list {
@@ -52,7 +56,7 @@
 
 .equipment-alert-summary:hover,
 .equipment-alert details[open] > summary {
-  background: #f8faff;
+  background: #f8fafc;
 }
 
 .equipment-alert-summary:focus-visible {
@@ -101,6 +105,8 @@
   color: #991b1b;
   font-weight: 600;
 }
+
+.equipment-alert-delivery-status:not([data-delivery="failed"]) { color: #64748b; }
 
 .equipment-alert-chevron {
   border-right: 2px solid currentColor;
