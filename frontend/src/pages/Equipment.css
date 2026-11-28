@@ -253,13 +253,16 @@
   .equipment-modal .equipment-form-grid { grid-template-columns: minmax(0, 1fr); }
 }
 .equipment-action-heading { text-align: right; }
-.equipment-item-actions { display: flex; align-items: stretch; justify-content: flex-end; gap: 8px; }
-.equipment-card .equipment-item-actions { justify-content: space-between; padding-top: 14px; margin-top: 16px; border-top: 1px solid #edf0f5; }
-.equipment-page .equipment-more-btn { display: grid; place-items: center; flex: 0 0 34px; padding: 0; border: 1px solid #dce4ef; border-radius: 8px; background: #fff; color: #4b5d75; font-size: 12px; line-height: 1; letter-spacing: 1px; white-space: nowrap; }
-.equipment-page .equipment-more-btn:hover,
-.equipment-page .equipment-more-btn[aria-expanded="true"] { background: #f1f5f9; }
-.equipment-action-menu { position: fixed; inset: auto; position-area: bottom span-left; position-try-fallbacks: flip-block; margin: 6px 0; min-width: 145px; padding: 4px; border: 1px solid #dae4ed; border-radius: 10px; background: #fff; box-shadow: 0 8px 24px #16223626; }
-.equipment-action-menu button { display: block; width: 100%; padding: 9px 11px; text-align: left; border: 0; border-radius: 6px; background: transparent; color: #334155; font-size: 13px; font-weight: 600; }
-.equipment-action-menu button:hover { background: #f1f5f9; }
-.equipment-action-menu .equipment-action-delete { color: #b42318; }
-.equipment-action-menu .equipment-action-delete:hover { background: #fff1f1; }
+.equipment-item-actions { display: flex; flex-wrap: wrap; align-items: stretch; justify-content: flex-end; gap: 8px; }
+.equipment-registry .equipment-table td:last-child { width: 1%; max-width: none; white-space: nowrap; }
+.equipment-table .equipment-item-actions { flex-wrap: nowrap; }
+.equipment-card .equipment-item-actions { justify-content: flex-start; gap: 5px; padding-top: 14px; margin-top: 16px; border-top: 1px solid #edf0f5; }
+.equipment-card .equipment-item-actions :is(.equipment-details-btn, .equipment-status-action, .equipment-action-delete) {
+  padding-inline: .45rem; white-space: nowrap;
+}
+.equipment-card .equipment-item-actions .equipment-details-btn span { display: none; }
+.equipment-item-actions .equipment-action-delete {
+  padding: .4rem .55rem; border: 1px solid #efd1cd; border-radius: 7px;
+  background: #fff; color: #b42318; font-size: .75rem; font-weight: 650;
+}
+.equipment-item-actions .equipment-action-delete:hover:not(:disabled) { background: #fff1f1; }

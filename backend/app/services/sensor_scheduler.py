@@ -7,7 +7,7 @@ from sqlalchemy import select
 from app.core.database import SessionLocal
 from app.models.inspection import Inspection
 from app.services.alert_notification_service import dispatch_pending_alert_notifications
-from app.services.inspection_service import record_due_inspection_reminders
+from app.services.inspection_service import start_due_inspections
 from app.services.sensor_collection_service import (
     collect_inspection_readings,
 )
@@ -55,6 +55,12 @@ class SensorScheduler:
     def _run(self):
         while not self._stop_event.is_set():
             try:
+                with SessionLocal.begin() as db:
+                    start_due_inspections(db)
+            except Exception:
+                logger.exception("Scheduled inspection start cycle failed.")
+
+            try:
                 self._collect_active_inspections()
             except Exception:
                 logger.exception("Sensor scheduler cycle failed.")
@@ -64,12 +70,6 @@ class SensorScheduler:
                     dispatch_pending_alert_notifications(db)
             except Exception:
                 logger.exception("Alert notification dispatch cycle failed.")
-
-            try:
-                with SessionLocal.begin() as db:
-                    record_due_inspection_reminders(db)
-            except Exception:
-                logger.exception("Inspection reminder cycle failed.")
 
             self._stop_event.wait(1)
 

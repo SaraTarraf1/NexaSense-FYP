@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import EquipmentAlerts from "../components/EquipmentAlerts";
 import EquipmentLayout from "../components/EquipmentLayout";
+import EquipmentPicker from "../components/EquipmentPicker";
 import MonitoringConnection from "../components/MonitoringConnection";
 import { useEquipmentMonitoring } from "../hooks/useEquipmentMonitoring";
 import { getAllEquipment } from "../services/equipmentService";
@@ -12,13 +13,14 @@ const alertStatuses = new Set(["open", "closed"]);
 
 function MonitoringSelection({ equipmentId }) {
   const navigate = useNavigate();
-  const state = useEquipmentMonitoring(equipmentId);
+  const state = useEquipmentMonitoring(equipmentId, true);
   return <>
-    <MonitoringConnection {...state} />
-    {state.monitoring?.inspection_id && <p>
-      <Link to={`/inspections/${state.monitoring.inspection_id}`}>Open {state.monitoring.is_live ? "active" : "recorded"} inspection</Link>
-    </p>}
-    <EquipmentMonitoringPanel {...state} onOpenAlerts={() => navigate(`/alerts?equipment=${equipmentId}`)} />
+    <div className="workspace-live-banner monitoring-selection-bar">
+      <MonitoringConnection {...state} />
+      {state.monitoring?.inspection_id &&
+        <Link to={`/inspections/${state.monitoring.inspection_id}`}>View {state.monitoring.is_live ? "live" : "recorded"} inspection →</Link>}
+    </div>
+    <EquipmentMonitoringPanel {...state} showTrends onOpenAlerts={() => navigate(`/alerts?equipment=${equipmentId}`)} />
   </>;
 }
 
@@ -45,27 +47,32 @@ export default function EquipmentWorkspace({ mode }) {
     setParams(next);
   }
 
-  return <EquipmentLayout breadcrumb={isAlerts ? "Alerts" : "Monitoring"}><div className="history-page">
-    <header className="workspace-page-header"><h1>{title}</h1></header>
+  return <EquipmentLayout breadcrumb={isAlerts ? "Alerts" : "Monitoring"}><div className={`history-page ${isAlerts ? "alerts-workspace" : "monitoring-workspace"}`}>
+    <header className="workspace-page-header"><h1>{title}</h1>
+      <p>{isAlerts ? "Review equipment alerts and their supporting findings." : "Follow live inspections and review the latest saved measurements."}</p>
+    </header>
     <div className="history-card history-filters workspace-equipment-filters">
-      <label>Equipment<select value={selection ? equipmentId : ""} onChange={event => update("equipment", event.target.value)}>
-        <option value="">Select equipment</option>
-        {registry?.data?.map(item => <option key={item.id} value={item.id}>{item.name} · {item.identifier}</option>)}
-      </select></label>
-      {isAlerts && <label>Alert status<select value={alertStatus} onChange={event => update("status", event.target.value)}>
-        <option value="">All alerts</option><option value="open">Open</option><option value="closed">Closed</option>
-      </select></label>}
+      <EquipmentPicker items={registry?.data} value={equipmentId} onChange={value => update("equipment", value)} />
+      {isAlerts && <div className="workspace-filter-tabs" role="group" aria-label="Alert status">
+        {[["", "All alerts"], ["open", "Active"], ["closed", "Resolved"]].map(([value, name]) =>
+          <button key={name} type="button" aria-pressed={alertStatus === value} onClick={() => update("status", value)}>{name}</button>
+        )}
+      </div>}
     </div>
     {!registry && <p role="status">Loading equipment…</p>}
     {registry?.error && <p role="alert">{registry.error}</p>}
     {registry?.data?.length === 0 && <p>No equipment registered. <Link to="/equipment/new">Register equipment</Link></p>}
     {registry?.data && equipmentId && !selection && <p role="alert">Access denied or equipment unavailable.</p>}
-    {isAlerts && !equipmentId && registry?.data?.length > 0 && (
-      <section className="history-card workspace-empty"><h2>Choose equipment</h2><p>Select equipment to review its alerts and notification delivery.</p></section>
+    {!equipmentId && registry?.data?.length > 0 && (
+      <section className="history-card workspace-empty"><h2>Choose equipment</h2>
+        <p>{isAlerts ? "Select equipment to see its alerts." : "Select equipment to see its latest readings and inspection status."}</p>
+      </section>
     )}
-    {selection && <section aria-label={selection.name}>
-      {isAlerts ? <EquipmentAlerts key={`${equipmentId}/${alertStatus}`} equipmentId={selection.id} equipmentName={selection.name} status={alertStatus} /> :
-        <><h2><Link to={`/equipment/${selection.id}`}>{selection.name}</Link></h2><MonitoringSelection key={equipmentId} equipmentId={selection.id} /></>}
+    {selection && <section className="workspace-selection" aria-label={selection.name}>
+      {isAlerts ? <EquipmentAlerts key={`${equipmentId}/${alertStatus}`} equipmentId={selection.id} equipmentName={selection.name} equipmentIdentifier={selection.identifier} status={alertStatus} showSummary /> :
+        <><header className="workspace-selection-heading"><h2>{selection.name}</h2>
+          <Link to={`/equipment/${selection.id}`}>Equipment details · {selection.identifier} →</Link>
+        </header><MonitoringSelection key={equipmentId} equipmentId={selection.id} /></>}
     </section>}
   </div></EquipmentLayout>;
 }

@@ -3,13 +3,26 @@ import { Navigate, useParams } from "react-router-dom";
 
 import FaultClassifications from "../components/FaultClassifications";
 import EquipmentHealthAssessment from "../components/EquipmentHealthAssessment";
+import SensorTrendChart from "../components/SensorTrendChart";
+import { sensorLabel } from "../utils/sensorLabels";
 import "./EquipmentMonitoring.css";
 
 function formatDate(value) {
   return value ? new Date(value).toLocaleString() : "Not available";
 }
 
-export function EquipmentMonitoringPanel({ monitoring, loading, onOpenAlerts, healthAndFaults = false }) {
+function MonitoringTrend({ sensor, readings = [], unavailable }) {
+  const points = readings.filter(reading => reading.sensor_type === sensor.sensor_type && reading.unit === sensor.unit)
+    .sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
+  if (!points.length) return <p className="monitoring-trend-empty">{unavailable ? "Sensor trend temporarily unavailable." : "No valid readings for this trend yet."}</p>;
+  const values = points.map(point => point.value);
+  return <SensorTrendChart group={{
+    sensor_type: sensor.sensor_type, unit: sensor.unit, points,
+    minimum: Math.min(...values), maximum: Math.max(...values),
+  }} />;
+}
+
+export function EquipmentMonitoringPanel({ monitoring, loading, onOpenAlerts, healthAndFaults = false, overview = false, showTrends = false }) {
   return (
     <section
       className="monitoring-page monitoring-embedded"
@@ -26,12 +39,11 @@ export function EquipmentMonitoringPanel({ monitoring, loading, onOpenAlerts, he
 
         {monitoring && !healthAndFaults && (
           <>
+            {!overview && <>
             <header className="monitoring-header">
               <div>
-                <h2>Equipment monitoring</h2>
-                <p>
-                  Monitoring · {monitoring.equipment_type}
-                </p>
+                <h2>Monitoring status</h2>
+                <p>{monitoring.equipment_type}</p>
               </div>
 
               <span className={`monitoring-badge ${monitoring.monitoring_status}`}>
@@ -48,7 +60,9 @@ export function EquipmentMonitoringPanel({ monitoring, loading, onOpenAlerts, he
               <article className="monitoring-info-card">
                 <h2>Inspection Status</h2>
                 <strong>
-                  {monitoring.inspection_status || "No inspection"}
+                  {monitoring.equipment_status === "inactive"
+                    ? "Inactive"
+                    : monitoring.inspection_status || "No inspection"}
                 </strong>
               </article>
 
@@ -71,9 +85,10 @@ export function EquipmentMonitoringPanel({ monitoring, loading, onOpenAlerts, he
               </div>
               <button type="button" className="eq-text-link" onClick={onOpenAlerts}>View alerts</button>
             </section>
+            </>}
 
             <section className="monitoring-section">
-              <h2>Sensor Monitoring</h2>
+              <h2>{overview ? "Latest readings" : showTrends ? "Sensor trends" : "Sensor monitoring"}</h2>
 
               <div className="monitoring-sensor-grid">
                 {monitoring.sensors.map((sensor) => (
@@ -82,7 +97,7 @@ export function EquipmentMonitoringPanel({ monitoring, loading, onOpenAlerts, he
                     key={sensor.sensor_type}
                   >
                     <div className="monitoring-sensor-heading">
-                      <h3>{sensor.sensor_type}</h3>
+                      <h3>{sensorLabel(sensor.sensor_type)}</h3>
 
                       <span className={`monitoring-badge ${sensor.status}`}>
                         {sensor.status}
@@ -95,16 +110,18 @@ export function EquipmentMonitoringPanel({ monitoring, loading, onOpenAlerts, he
                         : "No data"}
                     </div>
 
+                    {showTrends && <MonitoringTrend sensor={sensor} readings={monitoring.trendReadings} unavailable={monitoring.trendError} />}
+
                     <p>
                       Last valid reading:
                       <br />
                       {formatDate(sensor.timestamp)}
                     </p>
 
-                    <p>
+                    {!overview && <p>
                       Freshness threshold:
                       {" "}{sensor.freshness_threshold_seconds}s
-                    </p>
+                    </p>}
                   </article>
                 ))}
               </div>
@@ -114,6 +131,7 @@ export function EquipmentMonitoringPanel({ monitoring, loading, onOpenAlerts, he
               )}
             </section>
 
+            {!overview && <>
             <section className="monitoring-section">
               <h2>Recent anomalies ({monitoring.anomalies.length})</h2>
 
@@ -152,6 +170,7 @@ export function EquipmentMonitoringPanel({ monitoring, loading, onOpenAlerts, he
               </p>
 
             </footer>
+            </>}
           </>
         )}
       </section>

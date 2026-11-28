@@ -17,7 +17,7 @@ from app.core.database import Base
 from app.models.equipment import Equipment
 from app.models.sensor import Sensor
 from app.models.user import User
-from app.services.inspection_service import record_due_inspection_reminders
+from app.services.inspection_service import record_due_inspection_reminders, start_due_inspections
 from app.services.sensor_collection_service import collect_inspection_readings
 from app.services.sensor_configuration import SENSOR_DEFINITIONS
 
@@ -93,7 +93,10 @@ def test_deactivating_equipment_cancels_collection_and_records_end_time(inspecti
     closed = client.get(inspection_url).json()
     assert closed["status"] == "cancelled"
     assert closed["ended_at"] is not None
-    assert client.get(f"{equipment_url}/monitoring").json()["is_live"] is False
+    monitoring = client.get(f"{equipment_url}/monitoring").json()
+    assert monitoring["is_live"] is False
+    assert all(sensor["status"] == ("stale" if sensor["value"] is not None else "missing")
+               for sensor in monitoring["sensors"])
     assert collect_inspection_readings(db, inspection_id) == []
     assert client.get(f"{inspection_url}/readings").json() == before
     assert client.get(f"/api/inspections/{booking.json()['id']}").json()["status"] == "scheduled"
@@ -102,6 +105,16 @@ def test_deactivating_equipment_cancels_collection_and_records_end_time(inspecti
     assert client.put(equipment_url, json={"status": "active"}).status_code == 200
     assert client.get(inspection_url).json() == closed
     assert client.post("/api/inspections", json=data).status_code == 201
+
+
+def test_deletion_keeps_equipment_with_a_running_inspection(inspection_api):
+    _, client, _, equipment, _ = inspection_api
+    started = client.post("/api/inspections", json={"equipment_id": equipment.id})
+    assert started.status_code == 201, started.text
+    endpoint = f"/api/equipment/{equipment.id}"
+    assert client.delete(endpoint).status_code == 409
+    assert client.get(endpoint).status_code == 200
+    assert client.get(f"/api/inspections/{started.json()['id']}").json()["status"] == "active"
 
 
 def test_scheduling_requires_a_future_time_and_rejects_the_same_slot(inspection_api):
@@ -185,6 +198,42 @@ def test_scheduled_execution_respects_active_inspections_and_keeps_failed_result
     assert failed.json()["ended_at"] is not None
     assert collect_inspection_readings(db, scheduled_id) == []
     assert len(client.get(f"/api/inspections/{scheduled_id}/readings").json()) == 3
+
+
+def test_due_bookings_start_automatically_in_order_when_equipment_becomes_available(inspection_api):
+    _, client, db, equipment, clock = inspection_api
+    base = "/api/inspections"
+    ids = []
+    for minutes in (5, 10):
+        booking = client.post(f"{base}/schedule", json={
+            "equipment_id": equipment.id,
+            "scheduled_at": (clock.current + timedelta(minutes=minutes)).isoformat(),
+        })
+        assert booking.status_code == 201, booking.text
+        ids.append(booking.json()["id"])
+
+    def tick():
+        start_due_inspections(db)
+        db.commit()
+
+    def statuses():
+        return [client.get(f"{base}/{booking_id}").json()["status"] for booking_id in ids]
+
+    tick()
+    assert statuses() == ["scheduled", "scheduled"]
+    clock.current += timedelta(minutes=10)
+    tick()
+    tick()
+    assert statuses() == ["active", "scheduled"]
+    reminders = client.get(f"{base}/reminders").json()
+    assert [(item["inspection_id"], item["status"]) for item in reminders] == [(ids[0], "active")]
+    assert collect_inspection_readings(db, ids[0])
+    db.commit()
+    assert client.post(f"{base}/{ids[0]}/complete").status_code == 200
+    tick()
+    assert statuses() == ["completed", "active"]
+    reminders = client.get(f"{base}/reminders").json()
+    assert [(item["inspection_id"], item["status"]) for item in reminders] == [(ids[1], "active")]
 
 
 def test_ready_reminder_is_owner_only_and_recorded_once_after_blockers_clear(inspection_api):

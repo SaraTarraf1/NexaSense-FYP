@@ -11,6 +11,7 @@ from sqlalchemy.pool import StaticPool
 from app.api.auth import get_current_user, get_db
 from app.api.history import router
 from app.core.database import Base
+from app.models.alert import Alert
 from app.models.equipment import Equipment
 from app.models.equipment_health_assessment import EquipmentHealthAssessment
 from app.models.fault_classification import FaultClassification
@@ -146,6 +147,25 @@ def test_fault_history_uses_rule_severity_for_mixed_and_unresolved_faults(histor
     assert mixed_result["severity"] == "critical"
     assert [match["severity"] for match in mixed_result["matches"]] == ["warning", "critical"]
     assert unresolved_result["severity"] == "warning"
+
+
+def test_fault_history_prefers_recorded_severity_over_current_rules(history_client):
+    app, client, _ = history_client
+    db = app.dependency_overrides[get_db]()
+    db.add(Alert(equipment_id=1, inspection_id=1, source_reading_id=1, fault_classification_id=1,
+                 event_type="fault", event_key="fault:fixture", severity="warning",
+                 description="Recorded warning", evidence_reading_ids=[1]))
+    db.get(FaultClassification, 2).matches = [
+        {"rule_id": "unmapped", "fault_type": "unmapped", "evidence_reading_ids": [2]},
+    ]
+    db.commit()
+    response = client.get("/api/equipment/1/history/faults", params=PERIOD)
+    assert response.status_code == 200, response.text
+    first, unmapped = response.json()["items"]
+    assert first["severity"] == first["matches"][0]["severity"] == "warning"
+    assert unmapped["severity"] is None
+    assert unmapped["matches"][0]["severity"] is None
+    assert unmapped["matches"][0]["evidence"][0]["id"] == 2
 
 
 def test_history_authorization_ranges_and_empty_period(history_client):

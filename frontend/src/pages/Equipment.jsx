@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 
+import EquipmentIcon from "../components/EquipmentIcon";
 import EquipmentLayout from "../components/EquipmentLayout";
 import { HealthStatusBadge } from "../components/EquipmentHealthAssessment";
 import { HEALTH_LABELS } from "../utils/healthStatus";
@@ -15,47 +16,6 @@ import {
   updateEquipment,
 } from "../services/equipmentService";
 
-function EquipmentIcon({ type }) {
-  const name = (type || "").toLowerCase();
-
-  const kind = /electrical|generator/.test(name)
-    ? "power"
-    : /pump|water/.test(name)
-    ? "water"
-    : /ventilation|fan/.test(name)
-    ? "fan"
-    : "cooling";
-
-  return (
-    <span
-      className={`equipment-machine-icon ${kind}`}
-      aria-hidden="true"
-    >
-      <svg
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.6"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        {kind === "power" ? (
-          <path d="m13 2-9 12h7l-1 8 10-13h-8z" />
-        ) : kind === "water" ? (
-          <path d="M12 3S6 10 6 14a6 6 0 0 0 12 0c0-4-6-11-6-11Z" />
-        ) : kind === "fan" ? (
-          <>
-            <circle cx="12" cy="12" r="2" />
-            <path d="M10 10C3 9 7 1 11 5l1 5m2 0c1-7 9-3 5 1l-5 1m0 2c7 1 3 9-1 5l-1-5m-2 0c-1 7-9 3-5-1l5-1" />
-          </>
-        ) : (
-          <path d="M12 2v20M2 12h20M5 5l14 14M5 19 19 5" />
-        )}
-      </svg>
-    </span>
-  );
-}
-
 function LastInspection({ timestamp }) {
   if (!timestamp) return "No inspection yet";
   return (
@@ -66,6 +26,14 @@ function LastInspection({ timestamp }) {
 }
 
 export default function Equipment({ defaultAddOpen = false }) {
+  const { search } = useLocation();
+  const params = new URLSearchParams(search);
+  const query = params.get("q") ?? "";
+  const initialStatus = query || params.get("status") === "all" ? "" : "active";
+  return <EquipmentRegistry key={JSON.stringify([query, initialStatus])} initialQuery={query} initialStatus={initialStatus} defaultAddOpen={defaultAddOpen} />;
+}
+
+function EquipmentRegistry({ defaultAddOpen, initialQuery, initialStatus }) {
   const { state } = useLocation();
   const navigate = useNavigate();
 
@@ -76,11 +44,11 @@ export default function Equipment({ defaultAddOpen = false }) {
 
   const [adding, setAdding] = useState(defaultAddOpen);
 
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(initialQuery);
   const [type, setType] = useState("");
   const [location, setLocation] = useState("");
   const [health, setHealth] = useState("");
-  const [status, setStatus] = useState("active");
+  const [status, setStatus] = useState(initialStatus);
 
   const [view, setView] = useState("table");
   const [ascending, setAscending] = useState(true);
@@ -90,7 +58,7 @@ export default function Equipment({ defaultAddOpen = false }) {
   const [deleting, setDeleting] = useState(null);
   const [deleteError, setDeleteError] = useState("");
   const [pendingDelete, setPendingDelete] = useState(null);
-  const [pendingDeactivation, setPendingDeactivation] = useState(null);
+  const [pendingStatus, setPendingStatus] = useState(null);
   const [changingStatus, setChangingStatus] = useState(null);
   const [statusError, setStatusError] = useState("");
 
@@ -138,15 +106,7 @@ export default function Equipment({ defaultAddOpen = false }) {
   }
 
   function equipmentActions(item) {
-    const action = item.status === "active" ? "Deactivate" : "Activate";
-    const menuId = `equipment-actions-${item.id}`;
-    const updating = changingStatus === item.id || deleting === item.id;
-
-    function closeActions(event) {
-      const menu = event.currentTarget.closest("[popover]");
-      menu.hidePopover();
-      menu.previousElementSibling.focus({ preventScroll: true });
-    }
+    const action = item.status === "active" ? "Set Inactive" : "Set Active";
 
     return (
       <div className="equipment-item-actions">
@@ -159,32 +119,23 @@ export default function Equipment({ defaultAddOpen = false }) {
         </Link>
         <button
           type="button"
-          className="equipment-more-btn"
-          popoverTarget={menuId}
-          aria-label={`More actions for ${item.name} (${item.identifier})`}
+          className="equipment-status-action"
+          aria-label={`${action} for ${item.name}`}
           disabled={changingStatus !== null || deleting !== null}
-        >
-          <span aria-hidden="true">{updating ? "…" : "•••"}</span>
-        </button>
-        <div id={menuId} popover="auto" className="equipment-action-menu">
-          <button type="button" onClick={(event) => {
-            closeActions(event);
-            if (item.status === "active") {
-              setPendingDeactivation(item);
-            } else {
-              void changeEquipmentStatus(item);
-            }
-          }}>
-            {action}
-          </button>
-          <button type="button" className="equipment-action-delete" onClick={(event) => {
-            closeActions(event);
+          onClick={() => setPendingStatus(item)}
+        >{action}</button>
+        <button
+          type="button"
+          className="equipment-action-delete"
+          aria-label={`Delete ${item.name} (${item.identifier})`}
+          disabled={changingStatus !== null || deleting !== null}
+          onClick={() => {
             setDeleteError("");
             setPendingDelete(item);
-          }}>
+          }}
+        >
             Delete
-          </button>
-        </div>
+        </button>
       </div>
     );
   }
@@ -278,7 +229,7 @@ export default function Equipment({ defaultAddOpen = false }) {
     type ||
     location ||
     health ||
-    status !== "active";
+    status !== initialStatus;
 
   return (
     <EquipmentLayout>
@@ -386,7 +337,7 @@ export default function Equipment({ defaultAddOpen = false }) {
               setType("");
               setLocation("");
               setHealth("");
-              filter(setStatus, "active");
+              filter(setStatus, initialStatus);
             }}>Reset filters</button>}
           </div>
           <div
@@ -618,15 +569,17 @@ export default function Equipment({ defaultAddOpen = false }) {
           onConfirm={() => removeEquipment(pendingDelete)}
         />
       )}
-      {pendingDeactivation && (
+      {pendingStatus && (
         <ActionDialog
-          title="Deactivate equipment?"
-          description={<>You won’t be able to start new inspections for <strong>{pendingDeactivation.name} ({pendingDeactivation.identifier})</strong> until it is active again.</>}
-          confirmLabel="Deactivate equipment"
-          onDismiss={() => setPendingDeactivation(null)}
+          title={pendingStatus.status === "active" ? "Deactivate equipment?" : "Activate equipment?"}
+          description={pendingStatus.status === "active"
+            ? `Deactivating ${pendingStatus.name} cancels its running inspection and prevents new inspections until reactivation.`
+            : `Activate ${pendingStatus.name} to make it available for new inspections.`}
+          confirmLabel={pendingStatus.status === "active" ? "Deactivate equipment" : "Activate equipment"}
+          onDismiss={() => setPendingStatus(null)}
           onConfirm={() => {
-            void changeEquipmentStatus(pendingDeactivation);
-            setPendingDeactivation(null);
+            void changeEquipmentStatus(pendingStatus);
+            setPendingStatus(null);
           }}
         />
       )}

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import EquipmentLayout from "../components/EquipmentLayout";
+import EquipmentPicker from "../components/EquipmentPicker";
 import { HealthStatusBadge } from "../components/EquipmentHealthAssessment";
 import { getAllEquipment } from "../services/equipmentService";
 import { getInspectionById } from "../services/inspectionService";
@@ -111,7 +112,7 @@ function InspectionPicker({ equipment, preselected }) {
     setError("");
     try {
       const report = await generateReport(equipment, selection, controller.signal);
-      if (!controller.signal.aborted) navigate(`/reports/${report.id}`);
+      if (!controller.signal.aborted) navigate(`/reports/${report.id}?equipment=${equipment}&inspection=${selection}`);
     } catch (error) {
       if (!controller.signal.aborted) setError(error.message);
     } finally {
@@ -135,7 +136,7 @@ function InspectionPicker({ equipment, preselected }) {
   </>;
 }
 
-function ReportsWorkspace({ initialEquipment, initialInspection }) {
+function ReportsWorkspace({ initialEquipment, initialInspection, reportId }) {
   const [equipment, setEquipment] = useState(initialEquipment);
   const [choices, setChoices] = useState(null);
   useEffect(() => {
@@ -146,14 +147,12 @@ function ReportsWorkspace({ initialEquipment, initialInspection }) {
     return () => controller.abort();
   }, []);
   return <div className="history-page">
-    <header className="workspace-page-header"><h1>Inspection reports</h1></header>
-    <section className="history-card">
+    <header className="workspace-page-header"><h1>Inspection reports</h1><p>Generate a maintenance report from a completed inspection.</p></header>
+    <div className="report-workbench">
+    <section className="history-card report-builder">
       <h2>Generate a report</h2>
-      <div className="history-filters report-generator"><label>Equipment<select value={equipment} onChange={event => setEquipment(event.target.value)}>
-        <option value="">Select equipment</option>
-        {equipment && !choices?.data?.some(item => String(item.id) === equipment) && <option value={equipment}>Equipment #{equipment}</option>}
-        {choices?.data?.map(item => <option key={item.id} value={item.id}>{item.name} · {item.identifier}</option>)}
-      </select></label>
+      <div className="history-filters report-generator">
+        <EquipmentPicker items={choices?.data} value={equipment} onChange={setEquipment} />
         <div className="report-inspection-choice">
           {equipment
             ? <InspectionPicker key={equipment} equipment={equipment} preselected={equipment === initialEquipment ? initialInspection : ""} />
@@ -164,6 +163,11 @@ function ReportsWorkspace({ initialEquipment, initialInspection }) {
       {choices?.error && <p role="alert">{choices.error}</p>}
       {choices?.data?.length === 0 && <p>Register equipment to generate inspection reports.</p>}
     </section>
+    <section className={reportId ? "report-preview" : "report-preview report-preview-placeholder"} aria-label="Report preview">
+      {reportId ? <SavedReport key={reportId} id={reportId} />
+        : <div className="history-card report-preview-empty"><h2>Report preview</h2><p>Generate a report or choose one from the saved reports below.</p></div>}
+    </section>
+    </div>
     <ReportHistory key={equipment} equipment={equipment} />
   </div>;
 }
@@ -176,6 +180,7 @@ function DetailFields({ entries }) {
 
 function SavedReport({ id }) {
   const [result, setResult] = useState(null);
+  const heading = useRef(null);
   useEffect(() => {
     const controller = new AbortController();
     getReport(id, controller.signal)
@@ -183,16 +188,19 @@ function SavedReport({ id }) {
       .catch(error => { if (!controller.signal.aborted) setResult({ error: error.message }); });
     return () => controller.abort();
   }, [id]);
+  useEffect(() => {
+    if (result?.report) heading.current?.focus();
+  }, [result]);
   if (!result) return <p role="status">Loading saved report…</p>;
   if (result.error) return <p role="alert">{result.error}</p>;
   const { report } = result;
   const { snapshot } = report;
   const { equipment, inspection } = snapshot;
-  return <div className="history-page">
+  return <div className="history-page report-sheet">
     <header className="workspace-page-header report-detail-header">
       <div>
         <Link to={`/reports?equipment=${report.equipment_id}`}>← Back to reports</Link>
-        <h1>Inspection report #{report.id}</h1>
+        <h2 ref={heading} tabIndex={-1}>Inspection report #{report.id}</h2>
         <p>Generated {date(report.generated_at)}</p>
       </div>
       <DownloadButton id={report.id} />
@@ -211,7 +219,7 @@ function SavedReport({ id }) {
       ["Notes", inspection.notes],
     ]} /></section>
     </div>
-    <section className="history-card"><h2>Suggested maintenance actions</h2><ul>{snapshot.recommendations.map(action => <li key={action}>{action}</li>)}</ul>
+    <section className="history-card report-recommendations"><h2>Suggested maintenance actions</h2><ul>{snapshot.recommendations.map(action => <li key={action}>{action}</li>)}</ul>
       {snapshot.limitations.length > 0 && <><h3>Analysis limitations</h3><ul>{snapshot.limitations.map(item => <li key={item}>{item}</li>)}</ul></>}
     </section>
     <section className="history-card"><h2>Equipment health</h2><HealthStatusBadge status={snapshot.health_status} />
@@ -239,7 +247,6 @@ export default function Reports() {
   const equipment = params.get("equipment") ?? "";
   const inspection = params.get("inspection") ?? "";
   return <EquipmentLayout breadcrumb="Reports">
-    {reportId ? <SavedReport key={reportId} id={reportId} /> :
-      <ReportsWorkspace key={`${equipment}/${inspection}`} initialEquipment={equipment} initialInspection={inspection} />}
+    <ReportsWorkspace key={`${equipment}/${inspection}`} initialEquipment={equipment} initialInspection={inspection} reportId={reportId} />
   </EquipmentLayout>;
 }

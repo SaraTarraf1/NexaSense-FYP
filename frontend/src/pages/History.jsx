@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import EquipmentLayout from "../components/EquipmentLayout";
+import EquipmentPicker from "../components/EquipmentPicker";
+import SensorTrendChart from "../components/SensorTrendChart";
 import { HealthStatusBadge } from "../components/EquipmentHealthAssessment";
 import { getAllEquipment, getEquipmentHistory } from "../services/equipmentService";
 import { sensorLabel } from "../utils/sensorLabels";
@@ -44,30 +46,6 @@ function defaults(equipment) {
   return { equipment, start: formatInputDate(start), end: formatInputDate(today) };
 }
 
-function Trend({ group }) {
-  const { points, minimum, maximum, unit } = group;
-  const start = Date.parse(points[0].timestamp);
-  const end = Date.parse(points.at(-1).timestamp);
-  const positions = points.map(({ timestamp, value }) => [
-    start === end ? 230 : 12 + 436 * (Date.parse(timestamp) - start) / (end - start),
-    minimum === maximum ? 73 : 132 - 118 * (value - minimum) / (maximum - minimum),
-  ]);
-  return <figure className="history-trend">
-    <figcaption>{sensorLabel(group.sensor_type)} <span>({unit})</span></figcaption>
-    <div className="history-trend-area">
-      <div className="history-scale"><span>{formatValue(maximum)}</span><span>{formatValue(minimum)}</span></div>
-      <svg viewBox="0 0 460 146" role="img" aria-label={`${sensorLabel(group.sensor_type)} over time in ${unit}`}>
-        <path d="M12 14V132H448 M12 14H448 M12 73H448" className="history-gridlines" />
-        <polyline points={positions.map(position => position.join(",")).join(" ")} />
-        {positions.map(([x, y], index) => <circle key={index} cx={x} cy={y} r="3">
-          <title>{formatDate(points[index].timestamp)} · {formatValue(points[index].value)} {unit}</title>
-        </circle>)}
-      </svg>
-    </div>
-    <div className="history-chart-times"><time>{formatDate(start)}</time><time>{formatDate(end)}</time></div>
-  </figure>;
-}
-
 function Occurrences({ title, items }) {
   return <div><h3>{title}</h3>{items.length ? <ul>{items.map(item => <li key={item.type}>
     {label(item.type)} · {item.count} ({(100 * item.frequency).toFixed(1)}%){item.count > 1 && " · Recurring"}
@@ -94,7 +72,7 @@ function Summary({ data }) {
       {data.sensors.length ? <>
         <SensorStatistics data={data.sensors} />
         <div className="history-charts">{data.sensors.filter(group => group.points.length > 0).map(group =>
-          <Trend key={JSON.stringify([group.sensor_type, group.unit])} group={group} />
+          <SensorTrendChart key={JSON.stringify([group.sensor_type, group.unit])} group={group} />
         )}</div>
       </> : <p>No valid measurements in this date range.</p>}
     </section>
@@ -226,23 +204,18 @@ function HistoryFilters({ equipment, section }) {
     setRevision(value => value + 1);
   }
 
-  function update(event) {
-    setFilters({ ...filters, [event.target.name]: event.target.value });
+  function update(key, value) {
+    setFilters(previous => ({ ...previous, [key]: value }));
     setQuery(null);
     setError("");
   }
 
   return <div className="history-page">
-    <header className="workspace-page-header"><h1>Equipment history</h1></header>
+    <header className="workspace-page-header"><h1>Equipment history</h1><p>Review sensor readings, faults, and inspections over a date range.</p></header>
     <form className="history-card history-filters history-range-filters" onSubmit={apply} noValidate>
-      <label>Equipment<select name="equipment" value={filters.equipment} onChange={update} required>
-        <option value="">Select equipment</option>
-        {filters.equipment && !choices?.data?.some(item => String(item.id) === filters.equipment) &&
-          <option value={filters.equipment}>Equipment #{filters.equipment}</option>}
-        {choices?.data?.map(item => <option key={item.id} value={item.id}>{item.name} · {item.identifier}</option>)}
-      </select></label>
-      <label>Start date<input name="start" type="date" value={filters.start} onChange={update} required /></label>
-      <label>End date<input name="end" type="date" value={filters.end} onChange={update} required /></label>
+      <EquipmentPicker items={choices?.data} value={filters.equipment} onChange={value => update("equipment", value)} />
+      <label>Start date<input name="start" type="date" value={filters.start} onChange={event => update("start", event.target.value)} required /></label>
+      <label>End date<input name="end" type="date" value={filters.end} onChange={event => update("end", event.target.value)} required /></label>
       <button className="equipment-primary-button" type="submit">Analyze</button>
     </form>
     {!choices && <p role="status">Loading registered equipment…</p>}

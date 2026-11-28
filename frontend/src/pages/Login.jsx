@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import './Login.css';
 
 const API_URL = 'http://127.0.0.1:8000';
+const INVALID_EMAIL_MESSAGE = 'Enter a valid email address, such as name@example.com.';
 const readings = [
   { label: 'HEALTH', value: 'Normal', color: '#139b78', path: 'M0 30h20l5-7 5 13 5-63 5 88 5-58 5 19h15l5-10 7 14h23l5-6 6 11 5-62 5 85 5-57 5 20h12l5-11 7 13h24l5-8 6 13 5-65 5 90 5-60 5 24h17l5-12 6 15h21l5-8 6 14 5-68 5 91 5-60 5 23' },
   { label: 'TEMP', value: '33.4 °C', color: '#e87e45', path: 'M0 16C35 23 50 21 78 17S110 8 150 10 174 8 200 9 235 20 270 20 300 13 330 12H360' },
@@ -28,7 +29,7 @@ export default function Login() {
       return;
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-      setError('Enter a valid email address.');
+      setError(INVALID_EMAIL_MESSAGE);
       return;
     }
     setLoading(true);
@@ -38,6 +39,10 @@ export default function Login() {
         body: JSON.stringify({ email: email.trim(), password }),
       });
       const data = await response.json();
+      if (response.status === 422 && Array.isArray(data.detail)
+        && data.detail.some(issue => issue.loc?.at(-1) === 'email')) {
+        throw new Error(INVALID_EMAIL_MESSAGE);
+      }
       if (!response.ok) throw new Error(response.status === 401
         ? 'Email or password is incorrect. Check your details and try again.'
         : (typeof data.detail === 'string' ? data.detail : 'Login failed. Please try again.'));
@@ -56,7 +61,6 @@ export default function Login() {
             <span className="login-brand-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M4 12h4l2-6 4 12 2-6h4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg></span>
             <span><strong>NexaSense</strong><small>Smart inspection for homes &amp; facilities</small></span>
           </Link>
-          <span className="login-monitoring"><span aria-hidden="true" />Monitoring 12 machines</span>
         </header>
         <div className="login-intro">
           <p className="login-eyebrow">PREDICTIVE INSPECTION · V2026</p>

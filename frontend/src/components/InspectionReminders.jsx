@@ -43,7 +43,7 @@ export default function InspectionReminders() {
   const panelId = useId();
   const headingId = useId();
   const count = reminders.length;
-  const readyLabel = count === 1 ? "1 inspection ready to start" : `${count} inspections ready to start`;
+  const reminderLabel = count === 1 ? "1 inspection update" : `${count} inspection updates`;
 
   useEffect(() => {
     if (!open) return;
@@ -73,7 +73,7 @@ export default function InspectionReminders() {
         className="inspection-reminders-trigger"
         aria-expanded={open}
         aria-controls={panelId}
-        aria-label={count ? `Inspection reminders, ${readyLabel}` : "Inspection reminders"}
+        aria-label={count ? `Inspection reminders, ${reminderLabel}` : "Inspection reminders"}
         title="Inspection reminders"
         onClick={() => setOpen((value) => !value)}
         ref={trigger}
@@ -83,7 +83,7 @@ export default function InspectionReminders() {
         {count > 0 && <span className="inspection-reminders-count" aria-hidden="true">{count}</span>}
       </button>
       <span className="inspection-reminders-announcement" role="status">
-        {count > 0 ? readyLabel : ""}
+        {count > 0 ? reminderLabel : ""}
       </span>
       <section
         className="inspection-reminders-panel"
@@ -93,7 +93,7 @@ export default function InspectionReminders() {
       >
         <header className="inspection-reminders-heading">
           <h2 id={headingId}>Inspection reminders</h2>
-          {count > 0 && <p>{readyLabel}</p>}
+          {count > 0 && <p>{reminderLabel}</p>}
         </header>
         {count > 0 ? (
           <ul>
@@ -103,7 +103,7 @@ export default function InspectionReminders() {
                   <span className="inspection-reminders-item">
                     <strong>{reminder.equipment_name}</strong>
                     <span className="inspection-reminders-meta">
-                      Inspection #{reminder.inspection_id} · <time dateTime={reminder.scheduled_at}>
+                      Inspection #{reminder.inspection_id} · {reminder.status === "active" ? "Started automatically" : "Awaiting automatic start"} · <time dateTime={reminder.scheduled_at}>
                         {new Date(reminder.scheduled_at).toLocaleString(undefined, {
                           dateStyle: "medium",
                           timeStyle: "short",
@@ -117,7 +117,7 @@ export default function InspectionReminders() {
             ))}
           </ul>
         ) : (
-          <p className="inspection-reminders-empty">No inspections are ready to start.</p>
+          <p className="inspection-reminders-empty">No inspection updates.</p>
         )}
       </section>
     </div>

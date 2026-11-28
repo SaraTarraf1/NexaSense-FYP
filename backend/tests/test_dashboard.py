@@ -83,6 +83,12 @@ def test_dashboard_counts_recent_health_attention_and_monitoring(dashboard_clien
     assert overview["inspections"] == {"active": 1, "scheduled": 1, "completed": 3, "failed": 1, "cancelled": 1}
     assert overview["health"] == {"normal": 0, "warning": 1, "critical": 0, "insufficient_data": 1, "not_evaluated": 1}
     assert overview["alerts"] == {"total": 2, "warning": 1, "critical": 1}
+    assert [(item["id"], item["severity"]) for item in overview["active_alerts"]] == [(2, "critical"), (1, "warning")]
+    assert {tile["identifier"]: tile["status"] for tile in overview["health_tiles"]} == {
+        "AC1": "warning", "AC3": "insufficient_data", "AC4": "not_evaluated",
+    }
+    assert [item["id"] for item in overview["upcoming"]] == [8]
+    assert overview["weekly_inspections"]["scheduled"] == 0
     activity = overview["recent_inspections"]
     assert activity[0]["id"] == 7
     assert {item["equipment_id"] for item in activity} == {1, 3}
@@ -99,6 +105,29 @@ def test_dashboard_counts_recent_health_attention_and_monitoring(dashboard_clien
     assert (historical["equipment_id"], historical["inspection_id"], historical["is_live"]) == (1, 5, False)
     assert historical["alert_summary"] == {"warning": 1, "critical": 0}
     assert all(item["status"] == "missing" for item in historical["sensors"])
+    assert [point["value"] for point in live["chart_readings"]] == [45]
+    assert historical["chart_readings"] == []
+
+
+def test_dashboard_chart_returns_only_latest_valid_readings_in_order(dashboard_client):
+    app, client = dashboard_client
+    db = app.dependency_overrides[get_db]()
+    source = db.get(SensorReading, 11)
+    db.add_all(
+        SensorReading(equipment_id=source.equipment_id, inspection_id=source.inspection_id,
+                      sensor_id=source.sensor_id, unit=source.unit, value=index,
+                      timestamp=source.timestamp - timedelta(seconds=15 - index), validation_status="valid")
+        for index in range(15)
+    )
+    db.add(SensorReading(equipment_id=source.equipment_id, inspection_id=source.inspection_id,
+                         sensor_id=source.sensor_id, unit=source.unit, value=999,
+                         timestamp=source.timestamp, validation_status="invalid"))
+    db.commit()
+
+    response = client.get("/api/dashboard")
+    assert response.status_code == 200, response.text
+    points = response.json()["monitoring"][0]["chart_readings"]
+    assert [point["value"] for point in points] == [*range(4, 15), 45]
 
 
 def test_dashboard_empty_and_unauthenticated(dashboard_client):
