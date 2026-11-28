@@ -16,7 +16,6 @@ import {
   cancelInspection,
   cancelInspectionBooking,
   failInspection,
-  startScheduledInspection,
 } from "../services/inspectionService.js";
 
 import "./Inspections.css";
@@ -31,7 +30,6 @@ const SENSOR_TYPES = [
 const monotonicNow = () => performance.now();
 
 const inspectionActions = {
-  start: { request: startScheduledInspection },
   cancelBooking: {
     request: cancelInspectionBooking,
     dialog: {
@@ -80,6 +78,25 @@ function formatDate(value) {
 
 function InspectionTimestamp({ value }) {
   return <time dateTime={value}>{formatDate(value)}</time>;
+}
+
+function SensorTrend({ history, type }) {
+  const readings = history.filter(item => item.sensor_type === type &&
+    item.validation_status === "valid" && Number.isFinite(item.value) && Number.isFinite(Date.parse(item.timestamp)))
+    .sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
+  if (readings.length < 2) return null;
+  const values = readings.map(item => item.value);
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const start = Date.parse(readings[0].timestamp);
+  const elapsed = Date.parse(readings.at(-1).timestamp) - start;
+  const points = readings.map((item, index) => {
+    const x = 4 + 232 * (elapsed ? (Date.parse(item.timestamp) - start) / elapsed : index / (readings.length - 1));
+    const y = max === min ? 24 : 42 - 36 * (item.value - min) / (max - min);
+    return `${x},${y}`;
+  }).join(" ");
+  return <svg className="inspection-sensor-trend" viewBox="0 0 240 48" preserveAspectRatio="none"
+    role="img" aria-label="Trend of recent valid sensor readings"><polyline points={points} /></svg>;
 }
 
 async function readInspection(inspectionId, signal) {
@@ -215,14 +232,12 @@ function InspectionDetails({ inspectionId }) {
 
         {isScheduled && (
           <section className="inspections-card">
-            <h2>Start inspection</h2>
+            <h2>Scheduled start</h2>
             <ScheduledInspectionAction
               inspection={inspection}
               now={now}
               busy={Boolean(processing)}
-              starting={processing === "start"}
               cancelling={processing === "cancelBooking"}
-              onStart={() => runInspectionAction("start")}
               onCancel={() => setConfirmation("cancelBooking")}
             />
           </section>
@@ -230,6 +245,8 @@ function InspectionDetails({ inspectionId }) {
 
         {inspection && !isScheduled && !cancelledBooking && (
           <>
+            <div className="inspection-live-workbench">
+            <div className="inspection-live-reading-panel">
             <div className="inspection-live-section-header">
               <h2>Sensor measurements</h2>
               <span>{isActive ? "Latest validated readings" : "Final validated readings"}</span>
@@ -243,8 +260,8 @@ function InspectionDetails({ inspectionId }) {
 
                 const age = serverNow - Date.parse(reading?.timestamp);
                 const threshold = reading?.freshness_threshold_seconds * 1000;
-                const stale = isActive && reading && (
-                  !Number.isFinite(age) || age < 0
+                const stale = reading && (
+                  !isActive || !Number.isFinite(age) || age < 0
                   || !Number.isFinite(threshold) || threshold <= 0 || age > threshold
                 );
 
@@ -256,10 +273,11 @@ function InspectionDetails({ inspectionId }) {
                     <div className="inspection-live-sensor-header">
                       <h3>{sensor.label}</h3>
                       <span className={`inspection-reading-state ${stale ? "stale" : reading ? "valid" : "missing"}`}>
-                        {stale ? "Stale" : reading ? "Valid" : "No data"}
+                        {stale ? "Stale" : reading ? "Current" : "Missing"}
                       </span>
                     </div>
 
+                    <SensorTrend history={history} type={sensor.type} />
                     <div className="inspection-live-sensor-value">
                       {reading?.value ?? "—"}
                       {reading?.value != null && (
@@ -274,6 +292,7 @@ function InspectionDetails({ inspectionId }) {
                 );
               })}
             </section>
+            </div>
 
             {inspection?.status === "active" && (
               <section className="inspection-live-actions" aria-label="Inspection actions">
@@ -306,7 +325,7 @@ function InspectionDetails({ inspectionId }) {
 
             <section className="inspections-card inspection-records inspection-live-history">
               <header className="inspection-live-section-header">
-                <h2>Recent sensor readings</h2>
+                <h2>Sensor feed</h2>
                 <span>Last 30 measurements</span>
               </header>
 
@@ -344,6 +363,7 @@ function InspectionDetails({ inspectionId }) {
                 </table>
               </div>
             </section>
+            </div>
           </>
         )}
       </div>

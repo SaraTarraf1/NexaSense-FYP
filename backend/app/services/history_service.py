@@ -12,6 +12,7 @@ from app.models.sensor_reading import SensorReading as Reading
 from app.schemas.history import HistoryInspection, HistoryReading
 from app.schemas.inspection import InspectionResponse
 from app.services.alert_configuration import get_fault_alert_severity
+from app.models.alert import Alert
 
 
 def count_rows(db, query):
@@ -115,6 +116,14 @@ class History:
 
     def fault_details(self, rows):
         rows = list(rows)
+        saved_severity = {}
+        if rows:
+            source_ids = [reading.id for reading, _, _ in rows]
+            for alert in self.db.scalars(select(Alert).where(
+                Alert.event_type == "fault", Alert.fault_classification_id.in_(source_ids),
+            )):
+                saved_severity[(alert.equipment_id, alert.inspection_id, alert.source_reading_id, alert.event_key)] = alert.severity
+
         evidence_ids = {
             identity for _, _, fault in rows for match in fault.matches for identity in match["evidence_reading_ids"]
         }
@@ -126,10 +135,13 @@ class History:
             }
         details = []
         for reading, sensor_type, fault in rows:
+            def severity_for(event, fallback):
+                return saved_severity.get((reading.equipment_id, reading.inspection_id, reading.id, f"fault:{event}"), fallback)
+
             matches = [
                 {
                     **match,
-                    "severity": get_fault_alert_severity(fault.status, match["fault_type"]),
+                    "severity": severity_for(match["rule_id"], get_fault_alert_severity(fault.status, match["fault_type"])),
                     "evidence": [
                         evidence[(reading.inspection_id, identity)]
                         for identity in match["evidence_reading_ids"]
@@ -141,7 +153,7 @@ class History:
             severities = {match["severity"] for match in matches}
             severity = next(
                 (level for level in ("critical", "warning") if level in severities),
-                get_fault_alert_severity(fault.status),
+                severity_for(fault.status, get_fault_alert_severity(fault.status)),
             )
             details.append({
                 "source_reading": reading_detail(reading, sensor_type),

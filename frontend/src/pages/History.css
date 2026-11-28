@@ -74,6 +74,24 @@
 .history-page .report-detail-header button { border-color: #087f80; background: #087f80; color: #fff; font-weight: 600; }
 .report-overview { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .report-overview .equipment-details-grid { margin-bottom: 0; }
+.report-workbench { display: grid; grid-template-columns: minmax(215px, 1fr) minmax(0, 2.4fr); gap: 16px; align-items: start; }
+.report-builder .report-generator, .report-builder .report-inspection-form { grid-template-columns: minmax(0, 1fr); }
+.report-builder .report-inspection-choice > p { margin-top: 0; }
+.report-preview {
+  min-width: 0; padding: clamp(10px, 2vw, 20px); border: 1px solid #e0e6ef;
+  border-radius: 16px; background: #e9eef6;
+}
+.report-preview-empty { min-height: 150px; }
+.report-sheet {
+  padding: clamp(12px, 2.5vw, 24px); border-radius: 10px; background: white;
+  box-shadow: 0 4px 18px #162f5412;
+}
+.report-sheet .report-detail-header { padding-bottom: 12px; border-bottom: 1px solid #e0e6ef; }
+.report-sheet .report-overview { grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); }
+.report-sheet .history-card { box-shadow: none; padding: 12px; }
+@media (max-width: 1000px) {
+  .report-workbench { grid-template-columns: minmax(0, 1fr); }
+}
 
 @media (max-width: 900px) {
   .history-range-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }

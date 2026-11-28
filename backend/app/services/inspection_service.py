@@ -205,6 +205,23 @@ def start_scheduled_inspection(db: Session, inspection_id: int, user_id: int) ->
     return inspection
 
 
+def start_due_inspections(db: Session) -> None:
+    candidates = db.execute(
+        select(Inspection.id, Inspection.user_id)
+        .where(Inspection.status == "scheduled", Inspection.scheduled_at <= datetime.now(timezone.utc))
+        .order_by(Inspection.equipment_id, Inspection.scheduled_at, Inspection.id)
+    ).all()
+    for inspection_id, user_id in candidates:
+        try:
+            with db.begin_nested():
+                inspection = start_scheduled_inspection(db, inspection_id, user_id)
+                inspection.ready_reminded_at = inspection.started_at
+        except InspectionError:
+            # A booking may be blocked, cancelled, or started by another worker.
+            # Leave blocked bookings scheduled so the next cycle can retry them.
+            continue
+
+
 def finish_inspection(
     db: Session,
     inspection_id: int,

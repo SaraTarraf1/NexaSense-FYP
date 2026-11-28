@@ -53,12 +53,46 @@ class RecentInspection(BaseModel):
     activity_at: datetime
 
 
+class DashboardAlert(BaseModel):
+    equipment_id: int
+    equipment_name: str
+    equipment_identifier: str
+    severity: str
+    description: str
+    created_at: datetime
+    id: int
+
+
+class DashboardReading(BaseModel):
+    sensor_type: str
+    unit: str
+    value: float
+    timestamp: datetime
+
+
+class DashboardHealthTile(BaseModel):
+    equipment_id: int
+    identifier: str
+    name: str
+    status: str
+
+
+class DashboardMonitoring(EquipmentMonitoringResponse):
+    identifier: str
+    location: str
+    chart_readings: list[DashboardReading]
+
+
 class DashboardOverview(BaseModel):
     observed_at: datetime
     equipment: EquipmentCounts
     health: HealthCounts
+    health_tiles: list[DashboardHealthTile]
     alerts: AlertCounts
     inspections: InspectionCounts
+    weekly_inspections: InspectionCounts
     attention: list[AttentionItem]
+    active_alerts: list[DashboardAlert]
     recent_inspections: list[RecentInspection]
-    monitoring: list[EquipmentMonitoringResponse]
+    upcoming: list[RecentInspection]
+    monitoring: list[DashboardMonitoring]

@@ -24,3 +24,13 @@ button,
 input {
   font: inherit;
 }
+
+.login-card, .register-card {
+  border: 1px solid #ffffffd9;
+  box-shadow: 0 24px 48px #17253b18;
+}
+
+.login-submit, .register-submit {
+  min-height: 42px;
+  background: var(--workspace-blue, #215be0);
+}

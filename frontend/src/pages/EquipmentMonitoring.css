@@ -280,6 +280,23 @@
 .monitoring-page.monitoring-embedded { padding: 0; max-width: none; }
 .monitoring-header h2 { margin: 0 0 8px; font-size: 24px; }
 
+.monitoring-workspace .monitoring-header { margin: 0 0 12px; }
+.monitoring-workspace .monitoring-header h2 { margin: 0; font-size: 17px; }
+.monitoring-workspace .monitoring-header p { margin: 4px 0 0; font-size: 13px; }
+.monitoring-workspace .monitoring-overview { grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr)); margin-bottom: 14px; }
+.monitoring-workspace .monitoring-section { margin-bottom: 14px; box-shadow: var(--workspace-shadow); }
+.monitoring-workspace .monitoring-section > h2 { margin-bottom: 12px; }
+.monitoring-workspace .monitoring-sensor-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 265px), 1fr)); gap: 12px; }
+.monitoring-workspace .monitoring-sensor-card { min-width: 0; padding: 14px; }
+.monitoring-workspace .monitoring-sensor-value { margin: 9px 0 10px; font-size: clamp(23px, 3vw, 34px); letter-spacing: -.035em; }
+.monitoring-workspace .monitoring-sensor-card > p { font-size: 12px; }
+.monitoring-workspace .history-trend { padding: 8px; background: white; border-color: #e0e7f0; }
+.monitoring-workspace .history-trend figcaption { display: none; }
+.monitoring-workspace .history-trend-area polyline { stroke: #215be0; }
+.monitoring-workspace .history-trend-area circle { fill: #215be0; }
+.monitoring-workspace .history-chart-times { flex-wrap: wrap; color: var(--workspace-muted); }
+.monitoring-workspace .monitoring-trend-empty { margin: 0; padding: 12px; border: 1px dashed #cbd8e9; border-radius: 8px; }
+
 .monitoring-alert-summary {
   display: flex;
   justify-content: space-between;

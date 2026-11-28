@@ -1,12 +1,14 @@
 import { useEffect, useState } from "react";
-import { Link, useLocation, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import EquipmentAlerts from "../components/EquipmentAlerts";
 import EquipmentHistoryPreview from "../components/EquipmentHistoryPreview";
+import EquipmentTrendOverview from "../components/EquipmentTrendOverview";
 import EquipmentLayout from "../components/EquipmentLayout";
 import MonitoringConnection from "../components/MonitoringConnection";
 import { HealthStatusBadge } from "../components/EquipmentHealthAssessment";
 import { useEquipmentMonitoring } from "../hooks/useEquipmentMonitoring";
 import { getEquipmentById, updateEquipment } from "../services/equipmentService";
+import { startInspection } from "../services/inspectionService";
 import "./EquipmentDetails.css";
 import { EquipmentMonitoringPanel } from "./EquipmentMonitoring";
 
@@ -40,12 +42,15 @@ export default function EquipmentDetails() {
 
 function EquipmentDetailsView({ equipmentId }) {
   const { state } = useLocation();
+  const navigate = useNavigate();
   const [record, setRecord] = useState(null);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
   const [tab, setTab] = useState("overview");
   const [changingStatus, setChangingStatus] = useState(false);
   const [statusError, setStatusError] = useState("");
+  const [startingInspection, setStartingInspection] = useState(false);
+  const [inspectionError, setInspectionError] = useState("");
   useEffect(() => {
     let active = true;
     getEquipmentById(equipmentId).then(data => { if (active) { setRecord(data); setError(""); } })
@@ -55,6 +60,23 @@ function EquipmentDetailsView({ equipmentId }) {
   const equipment = record?.id === Number(equipmentId) ? record : null;
   const monitoringState = useEquipmentMonitoring(equipment?.id);
   const healthAssessment = monitoringState.monitoring?.health_assessment;
+  const liveInspectionId = monitoringState.monitoring?.is_live
+    ? monitoringState.monitoring.inspection_id
+    : null;
+
+  async function startEquipmentInspection() {
+    if (startingInspection || changingStatus || equipment?.status !== "active") return;
+    setStartingInspection(true);
+    setInspectionError("");
+    try {
+      const inspection = await startInspection(equipment.id);
+      navigate(`/inspections/${inspection.id}`);
+    } catch (error) {
+      setInspectionError(error.message);
+    } finally {
+      setStartingInspection(false);
+    }
+  }
 
   async function toggleStatus() {
     setChangingStatus(true);
@@ -90,6 +112,11 @@ function EquipmentDetailsView({ equipmentId }) {
       {equipment && !error && monitoringState.unavailable && <MonitoringConnection {...monitoringState} />}
       {equipment && !error && !monitoringState.unavailable && <>
         {state?.success && <p className="equipment-success" role="status">{state.success}</p>}
+        {liveInspectionId != null && <section className="workspace-live-banner" aria-label="Running inspection">
+          <span className="ops-mode live">Live</span>
+          <strong>Inspection #{liveInspectionId} is running on this equipment</strong>
+          <Link to={`/inspections/${liveInspectionId}`}>Monitor live →</Link>
+        </section>}
         <header className="eq-profile-header">
           <div className="eq-profile-main">
             <div className="eq-profile-code">{equipment.identifier}<span className={`equipment-badge ${equipment.status}`}>{equipment.status}</span></div>
@@ -97,22 +124,30 @@ function EquipmentDetailsView({ equipmentId }) {
             <div className="equipment-meta">{[equipment.equipment_type, equipment.location, [equipment.manufacturer, equipment.model].filter(Boolean).join(" "), equipment.installation_date && `Installed ${formatDate(equipment.installation_date, true)}`].filter(Boolean).map((value, index) => <span key={index}>{value}</span>)}</div>
             <div className="eq-profile-actions">
               {equipment.status === "active" && <>
-                <Link className="eq-primary-action" to={`/inspections?mode=start&equipment=${equipment.id}`}>
-                  <Icon name="play" />Start inspection
-                </Link>
+                {liveInspectionId != null ? (
+                  <Link className="eq-primary-action" to={`/inspections/${liveInspectionId}`}>
+                    View live inspection
+                  </Link>
+                ) : (
+                  <button type="button" className="eq-primary-action" onClick={startEquipmentInspection}
+                    disabled={startingInspection || changingStatus || monitoringState.loading}>
+                    <Icon name="play" />{startingInspection ? "Starting…" : "Start inspection"}
+                  </button>
+                )}
                 <Link to={`/inspections?mode=schedule&equipment=${equipment.id}`}>
                   <Icon name="calendar" />Schedule
                 </Link>
               </>}
               <Link to={`/reports?equipment=${equipment.id}`}><Icon name="report" />Reports</Link>
               <Link to={`/equipment/${equipment.id}/edit`}>Edit equipment</Link>
-              <button type="button" onClick={toggleStatus} disabled={changingStatus}>
+              <button type="button" onClick={toggleStatus} disabled={changingStatus || startingInspection}>
                 {changingStatus ? "Saving…" : equipment.status === "active" ? "Deactivate equipment" : "Activate equipment"}
               </button>
             </div>
             {statusError && <p className="equipment-error" role="alert">{statusError}</p>}
+            {inspectionError && liveInspectionId == null && <p className="equipment-error" role="alert">{inspectionError}</p>}
           </div>
-          <aside className="eq-health-summary">
+          <aside className="eq-health-summary" data-status={monitoringState.monitoring?.health_status}>
             <p>Last recorded health</p>
 
             {monitoringState.monitoring?.is_live &&
@@ -131,11 +166,14 @@ function EquipmentDetailsView({ equipmentId }) {
         <MonitoringConnection {...monitoringState} />
         <div className="eq-detail-tabs" role="tablist" aria-label="Equipment details">{tabs.map(([value, label], index) => <button key={value} id={`eq-tab-${value}`} role="tab" aria-selected={tab === value} aria-controls="eq-detail-panel" tabIndex={tab === value ? 0 : -1} onKeyDown={event => tabKeyDown(event, index)} onClick={() => setTab(value)}>{label}</button>)}</div>
         <div id="eq-detail-panel" role="tabpanel" aria-labelledby={`eq-tab-${tab}`} tabIndex={0}>
-          {tab === "overview" && <EquipmentMonitoringPanel {...monitoringState} onOpenAlerts={() => setTab("alerts")} />}
+          {tab === "overview" && <>
+            <EquipmentMonitoringPanel {...monitoringState} overview />
+            <EquipmentTrendOverview equipmentId={equipment.id} monitoring={monitoringState.monitoring} />
+          </>}
           {tab === "sensors" && <EquipmentHistoryPreview key="readings" equipmentId={equipment.id} section="readings" monitoring={monitoringState.monitoring} monitoringError={monitoringState.error} />}
           {tab === "health" && <EquipmentMonitoringPanel {...monitoringState} healthAndFaults />}
           {tab === "inspections" && <EquipmentHistoryPreview key="inspections" equipmentId={equipment.id} section="inspections" />}
-          {tab === "alerts" && <EquipmentAlerts key={equipment.id} equipmentId={equipment.id} />}
+          {tab === "alerts" && <EquipmentAlerts key={equipment.id} equipmentId={equipment.id} equipmentName={equipment.name} equipmentIdentifier={equipment.identifier} />}
           {tab === "profile" && <section className="eq-detail-card"><div className="eq-card-heading"><h2>Equipment profile</h2><Link className="eq-text-link" to={`/equipment/${equipment.id}/edit`}>Edit profile →</Link></div><dl className="equipment-details-grid">{[["Identifier", equipment.identifier], ["Name", equipment.name], ["Type", equipment.equipment_type], ["Location", equipment.location], ["Manufacturer", equipment.manufacturer], ["Model", equipment.model], ["Serial number", equipment.serial_number], ["Status", equipment.status], ["Installation date", formatDate(equipment.installation_date, true)], ["Registered on", formatDate(equipment.created_at)], ["Last updated", formatDate(equipment.updated_at)]].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value || "Not specified"}</dd></div>)}</dl><div className="equipment-details-description"><span>Notes</span><p>{equipment.description || "No notes provided."}</p></div></section>}
         </div>
       </>}

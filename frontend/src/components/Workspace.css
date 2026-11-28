@@ -1,0 +1,158 @@
+:root {
+  --workspace-blue: #215be0;
+  --workspace-blue-hover: #174dcc;
+  --workspace-ink: #162236;
+  --workspace-border: #e0e7f0;
+  --workspace-muted: #52647a;
+  --workspace-radius: 14px;
+  --workspace-shadow: 0 4px 18px #162f5410;
+}
+
+.equipment-workspace { color: var(--workspace-ink); }
+.equipment-sidebar nav a { display: flex; align-items: center; gap: 10px; }
+.equipment-sidebar nav svg { width: 17px; height: 17px; flex: 0 0 17px; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
+.equipment-workspace .equipment-page { background-color: #f3f6fc; }
+.equipment-workspace :is(.ops-card, .history-card, .inspections-card, .eq-detail-card, .monitoring-sensor-card) {
+  border-color: var(--workspace-border);
+  border-radius: var(--workspace-radius);
+  box-shadow: var(--workspace-shadow);
+}
+.equipment-workspace :is(.ops-dashboard, .history-page, .inspections-page, .monitoring-page) h1 {
+  color: var(--workspace-ink);
+  font-size: clamp(1.9rem, 4vw, 2.75rem);
+  letter-spacing: -.045em;
+}
+.equipment-workspace :is(.ops-dashboard, .history-page, .inspections-page, .monitoring-page) thead {
+  background: #f2f5fb;
+}
+.equipment-workspace :is(.ops-dashboard, .history-page, .inspections-page, .monitoring-page) thead th {
+  color: var(--workspace-muted);
+  font-size: .75rem;
+  letter-spacing: .035em;
+}
+.equipment-workspace :is(button, a, input, select, summary):focus-visible {
+  outline: 2px solid var(--workspace-blue);
+  outline-offset: 3px;
+}
+.workspace-header-actions, .workspace-live-banner { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem; }
+.workspace-header-actions a, .workspace-header-actions button, .workspace-live-banner a {
+  padding: .6rem .85rem;
+  border: 1px solid var(--workspace-border);
+  border-radius: 8px;
+  background: white;
+  color: var(--workspace-ink);
+  font-size: .84rem;
+  font-weight: 650;
+  text-decoration: none;
+}
+.workspace-live-banner {
+  padding: .65rem .85rem;
+  border: 1px solid #d4e1fa;
+  border-radius: 10px;
+  background: #eaf1fe;
+  font-size: .86rem;
+}
+.workspace-live-banner a { margin-inline-start: auto; }
+.equipment-logo svg { width: 23px; height: 23px; }
+.workspace-search {
+  display: flex; align-items: center; gap: 4px; width: clamp(165px, 23vw, 300px);
+  padding: 2px 4px 2px 9px; border: 1px solid #e0e7f0; border-radius: 8px; background: #f7f9fd;
+}
+.workspace-search input { flex: 1; min-width: 0; border: 0; background: none; color: #334155; font-size: 12px; }
+.workspace-search button { display: grid; place-items: center; width: 27px; height: 27px; border: 0; border-radius: 5px; background: transparent; cursor: pointer; }
+.workspace-search button:hover { background: #eaf0fb; }
+.workspace-search svg { width: 16px; height: 16px; fill: none; stroke: #52647a; stroke-width: 1.6; }
+.workspace-sidebar-account { margin-top: 12px; padding-top: 7px; border-top: 1px solid #e0e7f0; }
+.workspace-sidebar-account .equipment-account-trigger { width: 100%; }
+.workspace-sidebar-account .equipment-account-panel { position-area: top span-right; }
+@media (min-width: 851px) {
+  .equipment-topbar .equipment-account-name { display: none; }
+  .equipment-topbar .equipment-account-trigger { padding: 4px; }
+}
+@media (max-width: 850px) {
+  .workspace-sidebar-account { display: none; }
+}
+@media (max-width: 610px) {
+  .workspace-search { display: none; }
+}
+.workspace-header-actions button { cursor: pointer; }
+.eq-details > .workspace-live-banner { margin-bottom: 22px; }
+.eq-health-summary[data-status="warning"] { background: #fff7e9; border-color: #f0d9ae; }
+.eq-health-summary[data-status="critical"] { background: #fff0f1; border-color: #efc9cc; }
+.eq-health-summary[data-status="normal"] { background: #edf8f3; border-color: #cde7dc; }
+.workspace-filter-tabs { display: flex; flex-wrap: wrap; gap: .4rem; align-self: end; }
+.equipment-workspace .history-page .report-detail-header button { background: var(--workspace-blue); border-color: var(--workspace-blue); }
+.equipment-workspace .report-recommendations { background: #edf8f3; border-color: #cde7dc; }
+.equipment-workspace .inspection-live-summary { background: linear-gradient(115deg, #edf3ff, #fff 60%, #f0faf7); }
+.equipment-workspace .workspace-primary,
+.equipment-workspace .history-page button[type="submit"],
+.equipment-workspace .inspection-compose-form button[type="submit"],
+.equipment-workspace .eq-primary-action,
+.equipment-modal .equipment-form button[type="submit"] {
+  background: var(--workspace-blue);
+  border-color: var(--workspace-blue);
+  color: white;
+}
+.equipment-workspace .history-page button[aria-pressed="true"] { background: #e9effd; border-color: #c6d7fa; color: #254b99; }
+.equipment-workspace .inspection-status.cancelled { background: #edf1f5; color: #475569; }
+.equipment-workspace .inspection-status.completed { background: #e1f2e7; color: #206444; }
+.equipment-workspace .inspection-status.scheduled { background: #eaf1ff; color: #285796; }
+.equipment-item-actions .equipment-status-action {
+  padding: .4rem .55rem;
+  border: 1px solid var(--workspace-border);
+  border-radius: 7px;
+  background: #fff;
+  color: var(--workspace-ink);
+  white-space: nowrap;
+  font-size: .75rem;
+  font-weight: 650;
+}
+.equipment-item-actions .equipment-status-action:hover:not(:disabled) { background: #edf3ff; }
+
+.equipment-workspace .equipment-page:has(:is(.inspections-page, .history-page)) { background: #f3f6fb; }
+.equipment-workspace :is(.workspace-page-header, .inspections-header) h1 {
+  margin: 0;
+  font-size: clamp(30px, 4vw, 48px);
+  line-height: 1.08;
+}
+.equipment-workspace :is(.workspace-page-header, .inspections-header > div) > p {
+  margin: 7px 0 0;
+  color: var(--workspace-muted);
+  font-size: 14px;
+}
+.equipment-workspace :is(.workspace-equipment-filters, .history-range-filters) {
+  gap: 12px;
+  padding: 14px;
+}
+.equipment-workspace .workspace-equipment-filters {
+  grid-template-columns: minmax(0, 30rem) auto;
+  justify-content: space-between;
+}
+.equipment-workspace .monitoring-workspace .workspace-equipment-filters { grid-template-columns: minmax(0, 30rem); }
+.equipment-workspace .workspace-filter-tabs { padding: 3px; border-radius: 10px; background: #f0f4fa; }
+.equipment-workspace .workspace-filter-tabs button {
+  min-height: 36px; padding-inline: .65rem; border-color: transparent; background: transparent; font-size: 13px;
+}
+.equipment-workspace .workspace-filter-tabs button[aria-pressed="true"] { background: #fff; border-color: #dce6f6; }
+.equipment-workspace .workspace-selection { min-width: 0; }
+.workspace-selection-heading { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 6px 14px; }
+.equipment-workspace .workspace-selection-heading h2 { margin: 0; font-size: 22px; }
+.workspace-selection-heading a, .monitoring-selection-bar a { color: var(--workspace-blue); font-size: 13px; font-weight: 650; }
+.monitoring-selection-bar { margin-block: 10px; background: linear-gradient(95deg, #e6eeff, #edf6f7); }
+.monitoring-selection-bar .monitoring-connection { flex: 1; min-width: 0; margin: 0; padding: 0; border: 0; background: transparent; }
+.monitoring-workspace .monitoring-overview { gap: 10px; }
+.monitoring-workspace :is(.monitoring-info-card, .monitoring-section) { padding: 14px; border-color: var(--workspace-border); border-radius: var(--workspace-radius); }
+.monitoring-workspace .monitoring-info-card h2 { color: var(--workspace-muted); font-size: 12px; }
+.monitoring-workspace .monitoring-info-card strong { font-size: 20px; }
+.monitoring-workspace .monitoring-sensor-card { background: #f7f9fc; box-shadow: none; }
+.equipment-workspace .workspace-empty, .equipment-workspace .report-preview-placeholder {
+  padding: 16px; border: 1px dashed #cbd8e9; background: #f8fafd; border-radius: var(--workspace-radius); box-shadow: none;
+}
+.equipment-workspace .report-preview-placeholder .report-preview-empty { min-height: 0; padding: 0; border: 0; background: transparent; box-shadow: none; }
+.equipment-workspace .alerts-workspace .equipment-alert-summary { padding: 10px 12px; }
+.equipment-workspace .alerts-workspace .equipment-alert-list { gap: 8px; margin-top: 12px; }
+.equipment-workspace .inspections-page .inspection-compose-header { background: #f8fafd; border-radius: var(--workspace-radius) var(--workspace-radius) 0 0; }
+@media (max-width: 780px) {
+  .equipment-workspace .workspace-equipment-filters { grid-template-columns: minmax(0, 1fr); justify-content: stretch; }
+  .equipment-workspace .workspace-filter-tabs { justify-self: start; }
+}

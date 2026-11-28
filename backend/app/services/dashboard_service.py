@@ -1,3 +1,4 @@
+from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import case, func, or_, select
@@ -7,6 +8,7 @@ from app.models.equipment import Equipment
 from app.models.equipment_health_assessment import EquipmentHealthAssessment as Health
 from app.models.fault_classification import FaultClassification as Fault
 from app.models.inspection import Inspection
+from app.models.sensor import Sensor
 from app.models.sensor_reading import SensorReading as Reading
 from app.services.equipment_monitoring_service import get_equipment_monitoring
 
@@ -23,12 +25,26 @@ def dashboard_overview(db, user_id):
     inspection_counts = dict(db.execute(
         owned_inspections.with_only_columns(Inspection.status, func.count()).group_by(Inspection.status)
     ).all())
+    week_start = now.replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=now.weekday())
+    weekly_counts = dict(db.execute(
+        owned_inspections.with_only_columns(Inspection.status, func.count())
+        .where(Inspection.started_at >= week_start, Inspection.started_at <= now)
+        .group_by(Inspection.status)
+    ).all())
     open_alerts = select(Alert).join(
         Inspection, (Inspection.id == Alert.inspection_id) & (Inspection.equipment_id == Alert.equipment_id)
     ).where(Inspection.user_id == user_id, Alert.equipment_id.in_(equipment_ids), Alert.status == "open")
     alert_counts = dict(db.execute(
         open_alerts.with_only_columns(Alert.severity, func.count()).group_by(Alert.severity)
     ).all())
+    active_alerts = db.execute(
+        open_alerts.join_from(Alert, Equipment, Equipment.id == Alert.equipment_id)
+        .with_only_columns(
+            Alert.id, Alert.equipment_id, Equipment.name.label("equipment_name"),
+            Equipment.identifier.label("equipment_identifier"), Alert.severity, Alert.description, Alert.created_at,
+        ).order_by(case((Alert.severity == "critical", 0), else_=1), Alert.created_at.desc(), Alert.id.desc())
+        .limit(3)
+    ).mappings().all()
     by_equipment = open_alerts.with_only_columns(
         Alert.equipment_id, func.count().label("open_count"),
     ).group_by(Alert.equipment_id).subquery()
@@ -47,11 +63,18 @@ def dashboard_overview(db, user_id):
             Health.assessed_at <= now,
         ).order_by(Health.assessed_at.desc(), Health.id.desc()).limit(1).correlate(Equipment).scalar_subquery()
     )
-    health_counts = dict(db.execute(
-        select(func.coalesce(Health.status, "not_evaluated"), func.count())
+    health_status = func.coalesce(Health.status, "not_evaluated")
+    equipment_health = (
+        select(health_status.label("status"))
         .select_from(Equipment).outerjoin_from(Equipment, Health, Health.id == latest_health)
-        .where(Equipment.user_id == user_id).group_by(Health.status)
-    ).all())
+        .where(Equipment.user_id == user_id)
+    )
+    health_counts = dict(db.execute(equipment_health.add_columns(func.count()).group_by(Health.status)).all())
+    total_equipment = sum(equipment_counts.values())
+    health_tiles = db.execute(
+        equipment_health.add_columns(Equipment.id.label("equipment_id"), Equipment.name, Equipment.identifier)
+        .order_by(Equipment.identifier, Equipment.id).limit(24)
+    ).mappings().all() if 0 < total_equipment <= 24 else []
 
     live_reading = select(Reading.id).where(
         Reading.equipment_id == Equipment.id, Reading.inspection_id == Inspection.id,
@@ -92,29 +115,67 @@ def dashboard_overview(db, user_id):
     ]
 
     activity_time = func.coalesce(Inspection.ended_at, Inspection.started_at, Inspection.created_at)
-    recent = db.execute(
+    inspection_activity = (
         select(
             Inspection.id, Inspection.equipment_id, Equipment.name.label("equipment_name"), Inspection.status,
             Inspection.scheduled_at, Inspection.started_at, Inspection.ended_at, activity_time.label("activity_at"),
         ).join(Equipment, Equipment.id == Inspection.equipment_id)
         .where(Equipment.user_id == user_id, Inspection.user_id == user_id)
-        .order_by(case((Inspection.status == "active", 0), else_=1), activity_time.desc(), Inspection.id.desc()).limit(10)
+    )
+    recent = db.execute(
+        inspection_activity.order_by(case((Inspection.status == "active", 0), else_=1), activity_time.desc(), Inspection.id.desc()).limit(10)
+    ).mappings().all()
+    upcoming = db.execute(
+        inspection_activity.where(Inspection.status == "scheduled", Inspection.scheduled_at >= now,
+                                  Inspection.scheduled_at < now + timedelta(days=7))
+        .order_by(Inspection.scheduled_at, Inspection.id).limit(5)
     ).mappings().all()
     monitored = db.execute(
         latest_equipment.where(Inspection.id.is_not(None))
         .order_by(case((Inspection.status == "active", 0), else_=1), Inspection.started_at.desc(), Inspection.id.desc())
         .limit(6)
     ).all()
+    snapshots = [get_equipment_monitoring(db, equipment) for equipment, _ in monitored]
+    inspection_ids = [snapshot["inspection_id"] for snapshot in snapshots if snapshot["inspection_id"] is not None]
+    series = defaultdict(list)
+    if inspection_ids:
+        ranked_readings = select(
+            Reading.id, Reading.inspection_id, Reading.equipment_id, Reading.timestamp,
+            Reading.unit, Reading.value, Sensor.sensor_type,
+            func.row_number().over(
+                partition_by=(Reading.inspection_id, Reading.sensor_id, Reading.unit),
+                order_by=(Reading.timestamp.desc(), Reading.id.desc()),
+            ).label("position"),
+        ).join(Sensor, Sensor.id == Reading.sensor_id).join(
+            Inspection, (Inspection.id == Reading.inspection_id) & (Inspection.equipment_id == Reading.equipment_id)
+        ).where(
+            Reading.inspection_id.in_(inspection_ids), Inspection.user_id == user_id,
+            Reading.timestamp <= now, Reading.validation_status == "valid",
+            Reading.value > float("-inf"), Reading.value < float("inf"),
+        ).subquery()
+        for point in db.execute(
+            select(ranked_readings).where(ranked_readings.c.position <= 12)
+            .order_by(ranked_readings.c.timestamp, ranked_readings.c.id)
+        ).mappings():
+            series[(point["equipment_id"], point["inspection_id"])].append(point)
 
     return {
         "observed_at": now,
-        "equipment": {"total": sum(equipment_counts.values()), "active": equipment_counts.get("active", 0),
+        "equipment": {"total": total_equipment, "active": equipment_counts.get("active", 0),
                       "inactive": equipment_counts.get("inactive", 0)},
         "health": health_counts,
+        "health_tiles": health_tiles,
         "alerts": {"total": sum(alert_counts.values()), "warning": alert_counts.get("warning", 0),
                    "critical": alert_counts.get("critical", 0)},
         "inspections": inspection_counts,
+        "weekly_inspections": weekly_counts,
         "attention": attention,
+        "active_alerts": active_alerts,
         "recent_inspections": recent,
-        "monitoring": [get_equipment_monitoring(db, equipment) for equipment, _ in monitored],
+        "upcoming": upcoming,
+        "monitoring": [
+            {**snapshot, "identifier": equipment.identifier, "location": equipment.location,
+             "chart_readings": series[(equipment.id, snapshot["inspection_id"])]}
+            for (equipment, _), snapshot in zip(monitored, snapshots)
+        ],
     }

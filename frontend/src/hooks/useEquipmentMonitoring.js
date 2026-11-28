@@ -1,5 +1,6 @@
 import { useMonitoringClock, useMonitoringPoll } from "./useMonitoringPoll";
 import { getEquipmentMonitoring } from "../services/equipmentService";
+import { getInspectionReadings } from "../services/inspectionService";
 
 async function readEquipment(equipmentId, signal) {
   const data = await getEquipmentMonitoring(equipmentId, { signal });
@@ -17,6 +18,23 @@ async function readEquipment(equipmentId, signal) {
   }
 
   return data;
+}
+
+async function readEquipmentWithTrends(equipmentId, signal) {
+  const data = await readEquipment(equipmentId, signal);
+  if (!data.inspection_id) return data;
+
+  try {
+    const readings = await getInspectionReadings(data.inspection_id, 60, { signal });
+    return { ...data, trendReadings: readings.filter(reading =>
+      reading.equipment_id === equipmentId && reading.inspection_id === data.inspection_id &&
+      reading.validation_status === "valid" && Number.isFinite(reading.value) &&
+      Number.isFinite(Date.parse(reading.timestamp))
+    ) };
+  } catch (error) {
+    if (signal.aborted) throw error;
+    return { ...data, trendError: true };
+  }
 }
 
 export function ageMonitoringSnapshot(data, elapsed) {
@@ -55,10 +73,10 @@ export function ageMonitoringSnapshot(data, elapsed) {
   return { ...data, sensors, monitoring_status: monitoringStatus };
 }
 
-export function useEquipmentMonitoring(equipmentId) {
+export function useEquipmentMonitoring(equipmentId, includeTrends = false) {
   const { data, receivedAt, ...status } = useMonitoringPoll(
     equipmentId,
-    readEquipment
+    includeTrends ? readEquipmentWithTrends : readEquipment
   );
 
   const now = useMonitoringClock(data?.is_live, receivedAt);

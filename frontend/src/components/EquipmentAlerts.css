@@ -76,6 +76,12 @@
   overflow-wrap: anywhere;
 }
 
+.equipment-alert-context {
+  color: #52647a;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
 .equipment-alert-labels,
 .equipment-alert-summary-end {
   display: inline-flex;
@@ -234,4 +240,13 @@
   .equipment-alert-summary-end {
     justify-content: space-between;
   }
+}
+.equipment-alert-workbench { display: grid; grid-template-columns: minmax(0, 3fr) minmax(190px, 1fr); gap: 14px; align-items: start; }
+.equipment-alert-summary-card dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 12px 0 0; }
+.equipment-alert-summary-card dl > div { padding: 9px; border-radius: 9px; font-size: 12px; }
+.equipment-alert-summary-card .critical { background: #fff0f1; color: #a22737; }
+.equipment-alert-summary-card .warning { background: #fff5e4; color: #824900; }
+.equipment-alert-summary-card dd { margin: 4px 0 0; font-size: 25px; font-weight: 700; }
+@media (max-width: 1000px) {
+  .equipment-alert-workbench { grid-template-columns: minmax(0, 1fr); }
 }

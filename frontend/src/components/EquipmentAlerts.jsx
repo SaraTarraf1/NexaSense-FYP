@@ -94,7 +94,7 @@ function NotificationDelivery({ notifications }) {
   );
 }
 
-function EquipmentAlertItem({ equipmentId, alert, onClosed }) {
+function EquipmentAlertItem({ equipmentId, equipmentLabel, alert, onClosed }) {
   const [expanded, setExpanded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -129,6 +129,9 @@ function EquipmentAlertItem({ equipmentId, alert, onClosed }) {
               )}
             </span>
             <strong>{alert.description}</strong>
+            <span className="equipment-alert-context">
+              {equipmentLabel}{alert.inspection_id != null && ` · Inspection #${alert.inspection_id}`}
+            </span>
           </span>
           <span className="equipment-alert-summary-end">
             <AlertTime timestamp={alert.created_at} />
@@ -138,6 +141,7 @@ function EquipmentAlertItem({ equipmentId, alert, onClosed }) {
         {expanded && (
           <div className="equipment-alert-details">
             <dl className="equipment-alert-meta">
+              <div><dt>Equipment</dt><dd><Link to={`/equipment/${equipmentId}`}>{equipmentLabel}</Link></dd></div>
               <div><dt>Inspection</dt><dd><Link to={`/inspections/${alert.inspection_id}`}>#{alert.inspection_id}</Link></dd></div>
               <div><dt>Alert status</dt><dd>{alert.status}</dd></div>
               {alert.health_assessment_id !== null && alert.health_assessment_id !== undefined && (
@@ -159,7 +163,8 @@ function EquipmentAlertItem({ equipmentId, alert, onClosed }) {
   );
 }
 
-export default function EquipmentAlerts({ equipmentId, equipmentName, status }) {
+export default function EquipmentAlerts({ equipmentId, equipmentName, equipmentIdentifier, status, showSummary = false }) {
+  const equipmentLabel = [equipmentName, equipmentIdentifier].filter(Boolean).join(" · ") || `Equipment #${equipmentId}`;
   const [beforeId, setBeforeId] = useState(null);
   const [page, setPage] = useState(null);
   const [error, setError] = useState("");
@@ -212,7 +217,9 @@ export default function EquipmentAlerts({ equipmentId, equipmentName, status }) 
     setAttempt(value => value + 1);
   }
 
+  const openItems = page?.items.filter(alert => alert.status === "open") ?? [];
   return (
+    <div className={showSummary && page && status !== "closed" ? "equipment-alert-workbench" : undefined}>
     <section className="eq-detail-card equipment-alerts" aria-labelledby="equipment-alerts-heading">
       <header className="eq-card-heading">
         <h2 id="equipment-alerts-heading">{status === "open" ? "Open alerts" : status === "closed" ? "Closed alerts" : "Equipment alerts"}</h2>
@@ -238,7 +245,7 @@ export default function EquipmentAlerts({ equipmentId, equipmentName, status }) 
       {page?.items.length > 0 && (
         <ul className="equipment-alert-list" role="list">
           {page.items.map((alert) => (
-            <EquipmentAlertItem key={alert.id} equipmentId={equipmentId} alert={alert} onClosed={onClosed} />
+            <EquipmentAlertItem key={alert.id} equipmentId={equipmentId} equipmentLabel={equipmentLabel} alert={alert} onClosed={onClosed} />
           ))}
         </ul>
       )}
@@ -255,5 +262,13 @@ export default function EquipmentAlerts({ equipmentId, equipmentName, status }) 
         </nav>
       )}
     </section>
+    {showSummary && page && status !== "closed" && <aside className="history-card equipment-alert-summary-card">
+      <h2>Open alerts on this page</h2>
+      <dl>{["critical", "warning"].map(severity => <div key={severity} className={severity}>
+        <dt>{SEVERITY_LABELS[severity]}</dt>
+        <dd>{openItems.filter(alert => alert.severity === severity).length}</dd>
+      </div>)}</dl>
+    </aside>}
+    </div>
   );
 }

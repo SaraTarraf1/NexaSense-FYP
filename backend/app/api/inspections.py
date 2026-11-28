@@ -1,6 +1,6 @@
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.api.auth import get_current_user, get_db
@@ -133,13 +133,17 @@ def list_inspection_reminders(
             Equipment.name.label("equipment_name"),
             Inspection.scheduled_at,
             Inspection.ready_reminded_at.label("reminded_at"),
+            Inspection.status,
         )
         .join(Equipment, Equipment.id == Inspection.equipment_id)
         .where(
             Inspection.user_id == current_user.id,
             Equipment.user_id == current_user.id,
-            Inspection.status == "scheduled",
             Inspection.ready_reminded_at.is_not(None),
+            or_(
+                Inspection.status == "scheduled",
+                and_(Inspection.status == "active", Inspection.started_at == Inspection.ready_reminded_at),
+            ),
         )
         .order_by(Inspection.scheduled_at, Inspection.id)
     ).mappings().all()
@@ -147,7 +151,7 @@ def list_inspection_reminders(
     return [
         InspectionReminder.model_validate(reminder)
         for reminder in reminders
-        if reminder["equipment_id"] not in blockers
+        if reminder["status"] == "active" or reminder["equipment_id"] not in blockers
     ]
 
 

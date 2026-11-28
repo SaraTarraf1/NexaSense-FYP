@@ -1,7 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 
 import EquipmentLayout from "../components/EquipmentLayout.jsx";
+import EquipmentPicker from "../components/EquipmentPicker.jsx";
+import InspectionCalendar from "../components/InspectionCalendar.jsx";
 import ActionDialog from "../components/ActionDialog.jsx";
 import ScheduledInspectionAction from "../components/ScheduledInspectionAction.jsx";
 import { getAllEquipment } from "../services/equipmentService.js";
@@ -10,42 +12,26 @@ import {
   getAllInspections,
   scheduleInspection,
   startInspection,
-  startScheduledInspection,
 } from "../services/inspectionService.js";
 
 import "./Inspections.css";
 
 const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+const inspectionFilters = [
+  ["all", "All"], ["scheduled", "Scheduled"], ["active", "In progress"],
+  ["completed", "Completed"], ["failed", "Failed"], ["cancelled", "Cancelled"],
+];
 
 function localDateTime(date) {
   const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
   return local.toISOString().slice(0, 16);
 }
 
-function InspectionTime({ timestamp }) {
+function InspectionTime({ timestamp, compact = false }) {
   if (!timestamp) return "—";
-  return <time dateTime={timestamp}>{new Date(timestamp).toLocaleString()}</time>;
-}
-
-function EquipmentSelect({ id, items, value, onChange }) {
-  return (
-    <div className="inspection-field">
-      <label htmlFor={id}>Equipment</label>
-      <select
-        id={id}
-        value={items.some((item) => String(item.id) === value) ? value : ""}
-        onChange={(event) => onChange(event.target.value)}
-        required
-      >
-        <option value="">Select equipment</option>
-        {items.map((item) => (
-          <option key={item.id} value={item.id}>
-            {item.name} — {item.equipment_type}
-          </option>
-        ))}
-      </select>
-    </div>
-  );
+  return <time dateTime={timestamp}>{new Date(timestamp).toLocaleString(undefined, compact
+    ? { dateStyle: "medium", timeStyle: "short" }
+    : undefined)}</time>;
 }
 
 export default function Inspections() {
@@ -54,11 +40,17 @@ export default function Inspections() {
   const entry = new URLSearchParams(search);
   const preset = entry.get("equipment") ?? "";
   const [mode, setMode] = useState(entry.get("mode") === "schedule" ? "schedule" : "start");
+  const [inspectionFilter, setInspectionFilter] = useState("all");
   const [equipment, setEquipment] = useState([]);
+  const [equipmentLoading, setEquipmentLoading] = useState(true);
+  const [equipmentError, setEquipmentError] = useState("");
+  const startingManual = useRef(false);
   const [inspections, setInspections] = useState([]);
   const [immediateEquipment, setImmediateEquipment] = useState(entry.get("mode") === "start" ? preset : "");
   const [scheduledEquipment, setScheduledEquipment] = useState(entry.get("mode") === "schedule" ? preset : "");
-  const [scheduledTime, setScheduledTime] = useState("");
+  const [scheduledDate, setScheduledDate] = useState("");
+  const [scheduledClock, setScheduledClock] = useState("");
+  const scheduledTime = scheduledDate && scheduledClock ? `${scheduledDate}T${scheduledClock}` : "";
   const [notes, setNotes] = useState("");
   const [now, setNow] = useState(Date.now);
   const [loading, setLoading] = useState(true);
@@ -68,15 +60,25 @@ export default function Inspections() {
   const [scheduleError, setScheduleError] = useState("");
   const [rowError, setRowError] = useState(null);
   const [bookingToCancel, setBookingToCancel] = useState(null);
+  const scheduleDialog = useRef(null);
+
+  useEffect(() => {
+    const dialog = scheduleDialog.current;
+    if (mode === "schedule" && !dialog.open) dialog.showModal();
+    if (mode === "start" && dialog.open) dialog.close();
+  }, [mode]);
 
   const hasScheduledInspections = inspections.some((inspection) => inspection.status === "scheduled");
 
   useEffect(() => {
     let active = true;
-    Promise.all([getAllEquipment(), getAllInspections()])
-      .then(([equipmentData, inspectionData]) => {
+    getAllEquipment()
+      .then(data => { if (active) setEquipment(data); })
+      .catch(err => { if (active) setEquipmentError(err.message); })
+      .finally(() => { if (active) setEquipmentLoading(false); });
+    getAllInspections()
+      .then(inspectionData => {
         if (!active) return;
-        setEquipment(equipmentData);
         setInspections(inspectionData);
         setNow(Date.now());
       })
@@ -126,20 +128,18 @@ export default function Inspections() {
     setNotice("");
   }
 
-  async function start(action, request) {
-    if (pending !== null) return;
-    beginAction(action);
+  async function startManualInspection() {
+    if (pending !== null || startingManual.current) return;
+    startingManual.current = true;
+    beginAction("immediate");
     setRowError(null);
     try {
-      const inspection = await request();
+      const inspection = await startInspection(Number(immediateEquipment));
       navigate(`/inspections/${inspection.id}`);
     } catch (err) {
-      if (typeof action === "number") {
-        setRowError({ id: action, message: err.message });
-      } else {
-        setError(err.message);
-      }
+      setError(err.message);
     } finally {
+      startingManual.current = false;
       setPending(null);
     }
   }
@@ -180,9 +180,11 @@ export default function Inspections() {
       const inspection = await scheduleInspection(Number(scheduledEquipment), date.toISOString(), notes.trim());
       setInspections((previous) => [inspection, ...previous]);
       setNow(Date.now());
-      setScheduledTime("");
+      setScheduledDate("");
+      setScheduledClock("");
       setNotes("");
-      setNotice("Inspection scheduled. It will be available to start manually at the planned time.");
+      setMode("start");
+      setNotice("Inspection scheduled. It will start automatically at the planned time.");
     } catch (err) {
       setScheduleError(err.message);
     } finally {
@@ -191,78 +193,85 @@ export default function Inspections() {
   }
 
   const activeEquipment = equipment.filter((item) => item.status === "active");
-  const selectedEquipment = mode === "schedule" ? scheduledEquipment : immediateEquipment;
-  const canSubmit = !loading && pending === null &&
-    activeEquipment.some((item) => String(item.id) === selectedEquipment);
-  const nameById = new Map(equipment.map((item) => [item.id, item.name]));
-  const equipmentName = (id) => nameById.get(id) ?? `Equipment #${id}`;
+  const canSubmit = (id) => !loading && pending === null &&
+    activeEquipment.some((item) => String(item.id) === id);
+  const equipmentById = new Map(equipment.map(item => [item.id, item]));
+  const equipmentName = id => equipmentById.get(id)?.name ?? `Equipment #${id}`;
   const scheduled = inspections
     .filter((inspection) => inspection.status === "scheduled")
     .sort((a, b) => Date.parse(a.scheduled_at) - Date.parse(b.scheduled_at) || a.id - b.id);
-  const history = inspections.filter((inspection) => inspection.status !== "scheduled");
+  const displayedInspections = inspectionFilter === "scheduled" ? scheduled
+    : inspectionFilter === "all" ? inspections : inspections.filter(item => item.status === inspectionFilter);
 
   return (
     <EquipmentLayout breadcrumb="Inspections">
       <div className="inspections-page">
         <header className="inspections-header">
-          <h1>Equipment inspections</h1>
+          <div><h1>Inspections</h1><p>Start an inspection, schedule a run, or review past results.</p></div>
+          <div className="workspace-header-actions">
+            <a href="#inspection-compose-title">Start manual inspection</a>
+            <button type="button" className="workspace-primary" onClick={() => setMode("schedule")}>Schedule inspection</button>
+          </div>
         </header>
 
         {error && <p className="inspections-error" role="alert">{error}</p>}
         {notice && <p className="inspections-success" role="status">{notice}</p>}
         {loading && <p role="status">Loading equipment and inspections…</p>}
-        {!loading && activeEquipment.length === 0 && (
+        {!equipmentLoading && !equipmentError && activeEquipment.length === 0 && (
           <p>No active equipment available. <Link to="/equipment">View equipment</Link></p>
         )}
 
         <section className="inspections-card inspection-compose" aria-labelledby="inspection-compose-title">
           <header className="inspection-compose-header">
             <h2 id="inspection-compose-title">New inspection</h2>
-            <div className="inspection-mode" role="group" aria-label="Inspection timing">
-              <button type="button" aria-pressed={mode === "start"} onClick={() => setMode("start")}>
-                Start now
-              </button>
-              <button type="button" aria-pressed={mode === "schedule"} onClick={() => setMode("schedule")}>
-                Schedule for later
-              </button>
-            </div>
           </header>
-          {mode === "start" ? (
             <form className="inspection-compose-form inspection-start-form" onSubmit={(event) => {
               event.preventDefault();
-              if (!canSubmit) return;
-              void start("immediate", () => startInspection(Number(immediateEquipment)));
+              if (!canSubmit(immediateEquipment)) return;
+              void startManualInspection();
             }}>
-              <EquipmentSelect
-                id="inspection-equipment"
-                items={activeEquipment}
+              <EquipmentPicker
+                key="start"
+                inspection
+                items={equipment}
+                loading={equipmentLoading}
+                error={equipmentError}
                 value={immediateEquipment}
                 onChange={setImmediateEquipment}
               />
-              <button type="submit" disabled={!canSubmit}>
+              <button className="inspection-start-button" type="submit" disabled={!canSubmit(immediateEquipment)} aria-busy={pending === "immediate"}>
+                <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 4v12l9-6z" /></svg>
                 {pending === "immediate" ? "Starting…" : "Start Inspection"}
               </button>
             </form>
-          ) : (
+        </section>
+        <dialog ref={scheduleDialog} className="inspections-card inspection-compose inspection-schedule-dialog" aria-labelledby="schedule-title"
+          onCancel={event => { event.preventDefault(); if (pending !== "schedule") setMode("start"); }}>
+            <header className="inspection-compose-header">
+              <h2 id="schedule-title">Schedule inspection</h2>
+              <button type="button" className="inspection-dialog-close" aria-label="Close schedule" disabled={pending === "schedule"} onClick={() => setMode("start")}>×</button>
+            </header>
+            {mode === "schedule" && (
             <form className="inspection-compose-form inspection-schedule-form" onSubmit={handleSchedule}>
-              <EquipmentSelect
-                id="schedule-equipment"
-                items={activeEquipment}
+              <EquipmentPicker
+                key="schedule"
+                activeOnly
+                items={equipment}
                 value={scheduledEquipment}
                 onChange={setScheduledEquipment}
               />
-              <div className="inspection-field">
-                <label htmlFor="schedule-time">Scheduled date and time</label>
-                <input
-                  id="schedule-time"
-                  type="datetime-local"
-                  value={scheduledTime}
-                  min={localDateTime(new Date(now))}
-                  onChange={(event) => setScheduledTime(event.target.value)}
-                  aria-describedby="schedule-time-zone"
-                  required
-                />
-                <small id="schedule-time-zone">Time zone · {timeZone}</small>
+              <div className="inspection-schedule-when">
+                <div className="inspection-field">
+                  <label htmlFor="schedule-date">Date</label>
+                  <input id="schedule-date" type="date" value={scheduledDate} min={localDateTime(new Date(now)).slice(0, 10)}
+                    onChange={event => setScheduledDate(event.target.value)} required />
+                </div>
+                <div className="inspection-field">
+                  <label htmlFor="schedule-time">Time</label>
+                  <input id="schedule-time" type="time" value={scheduledClock} onChange={event => setScheduledClock(event.target.value)}
+                    aria-describedby="schedule-time-zone" required />
+                  <small id="schedule-time-zone">Time zone · {timeZone}</small>
+                </div>
               </div>
               <div className="inspection-field inspection-schedule-notes">
                 <label htmlFor="schedule-notes">Notes <span>(optional)</span></label>
@@ -275,86 +284,75 @@ export default function Inspections() {
                 />
               </div>
               {scheduleError && <p className="inspections-error" role="alert">{scheduleError}</p>}
-              <button type="submit" disabled={!canSubmit || !scheduledTime}>
+              <button type="submit" disabled={!canSubmit(scheduledEquipment) || !scheduledTime}>
                 {pending === "schedule" ? "Saving…" : "Save scheduled inspection"}
               </button>
             </form>
-          )}
-        </section>
+            )}
+        </dialog>
 
         {!loading && (
           <>
+          <div className="inspection-filter-tabs" role="group" aria-label="Inspection status">
+            {inspectionFilters.map(([status, label]) => {
+              const count = status === "all" ? inspections.length : inspections.filter(item => item.status === status).length;
+              return <button type="button" key={status} aria-pressed={inspectionFilter === status}
+                onClick={() => setInspectionFilter(status)}>{label}<span>{count}</span></button>;
+            })}
+          </div>
+          <div className="inspection-list-layout">
             <section className="inspections-card inspection-records">
-              <h2>Scheduled inspections</h2>
-              {scheduled.length === 0 ? <p>No scheduled inspections.</p> : (
+              <h2>Inspection records</h2>
+              {displayedInspections.length === 0 ? <p>No inspections match this view.</p> : (
                 <div className="inspections-table-wrapper">
-                  <table className="inspections-table" aria-label="Scheduled inspections">
+                  <table className="inspections-table inspection-register" aria-label="Inspection records">
                     <thead>
-                      <tr><th>Inspection</th><th>Equipment</th><th>Scheduled for</th><th>Status</th><th>Notes</th><th>Action</th></tr>
+                      <tr><th scope="col">Inspection</th><th scope="col">Equipment</th><th scope="col">Timing</th><th scope="col">Status</th><th scope="col">Action</th></tr>
                     </thead>
                     <tbody>
-                      {scheduled.map((inspection) => (
-                        <tr key={inspection.id}>
-                          <td><Link to={`/inspections/${inspection.id}`}>#{inspection.id}</Link></td>
-                          <td>{equipmentName(inspection.equipment_id)}</td>
-                          <td><InspectionTime timestamp={inspection.scheduled_at} /></td>
-                          <td><span className="inspection-status scheduled">Scheduled</span></td>
-                          <td className="inspection-notes">{inspection.notes || "—"}</td>
-                          <td>
-                            <ScheduledInspectionAction
-                              inspection={inspection}
-                              now={now}
-                              busy={pending !== null}
-                              starting={pending === inspection.id}
-                              cancelling={pending === `cancel-${inspection.id}`}
-                              onCancel={() => setBookingToCancel(inspection.id)}
-                              onStart={() => start(inspection.id, () => startScheduledInspection(inspection.id))}
-                            />
-                            {rowError?.id === inspection.id && (
-                              <p className="inspections-error" role="alert">{rowError.message}</p>
-                            )}
+                      {displayedInspections.map(inspection => {
+                        const machine = equipmentById.get(inspection.equipment_id);
+                        const isBooking = inspection.status === "scheduled";
+                        return <tr key={inspection.id}>
+                          <th className="inspection-register-id" scope="row"><Link to={`/inspections/${inspection.id}`}>#{inspection.id}</Link></th>
+                          <td className="inspection-register-equipment">
+                            <span>{equipmentName(inspection.equipment_id)}</span>
+                            {machine?.identifier && <small>{machine.identifier}</small>}
                           </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </section>
-
-            <section className="inspections-card inspection-records">
-              <h2>Inspection history</h2>
-              {history.length === 0 ? <p>No inspection history yet.</p> : (
-                <div className="inspections-table-wrapper">
-                  <table className="inspections-table" aria-label="Inspection history">
-                    <thead>
-                      <tr><th>Inspection</th><th>Equipment</th><th>Status</th><th>Scheduled for</th><th>Started at</th><th>Completed at / ended</th><th>Action</th></tr>
-                    </thead>
-                    <tbody>
-                      {history.map((inspection) => (
-                        <tr key={inspection.id}>
-                          <td>#{inspection.id}</td>
-                          <td>{equipmentName(inspection.equipment_id)}</td>
-                          <td>
+                          <td className="inspection-register-timing">
+                            {inspection.started_at && <div><small>Started</small><InspectionTime timestamp={inspection.started_at} compact /></div>}
+                            {inspection.scheduled_at && <div><small>Scheduled</small><InspectionTime timestamp={inspection.scheduled_at} compact /></div>}
+                            {inspection.ended_at && <div><small>Ended</small><InspectionTime timestamp={inspection.ended_at} compact /></div>}
+                            {isBooking && inspection.notes && <small className="inspection-notes">{inspection.notes}</small>}
+                          </td>
+                          <td className="inspection-register-status">
                             <span className={`inspection-status ${inspection.status}`}>
-                              {inspection.status === "active" ? "In progress" : inspection.status}
+                              {inspectionFilters.find(([status]) => status === inspection.status)?.[1] ?? inspection.status}
                             </span>
                           </td>
-                          <td><InspectionTime timestamp={inspection.scheduled_at} /></td>
-                          <td><InspectionTime timestamp={inspection.started_at} /></td>
-                          <td><InspectionTime timestamp={inspection.ended_at} /></td>
-                          <td>
-                            <Link to={`/inspections/${inspection.id}`}>
+                          <td className="inspection-register-action">
+                            {isBooking ? <>
+                              <ScheduledInspectionAction
+                                inspection={inspection}
+                                now={now}
+                                busy={pending !== null}
+                                cancelling={pending === `cancel-${inspection.id}`}
+                                onCancel={() => setBookingToCancel(inspection.id)}
+                              />
+                              {rowError?.id === inspection.id && <p className="inspections-error" role="alert">{rowError.message}</p>}
+                            </> : <Link to={`/inspections/${inspection.id}`}>
                               {inspection.status === "completed" ? "View results" : "View inspection"}
-                            </Link>
+                            </Link>}
                           </td>
-                        </tr>
-                      ))}
+                        </tr>;
+                      })}
                     </tbody>
                   </table>
                 </div>
               )}
             </section>
+            <InspectionCalendar scheduled={scheduled} equipmentName={equipmentName} />
+          </div>
           </>
         )}
       </div>

@@ -38,3 +38,4 @@ class InspectionReminder(BaseModel):
     equipment_name: str
     scheduled_at: datetime
     reminded_at: datetime
+    status: str

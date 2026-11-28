@@ -71,3 +71,24 @@
 .inspection-live-history .inspection-live-section-header { padding: 14px 17px; }
 .inspection-live-history .inspection-live-section-header h2 { padding: 0; }
 .inspection-live-history .inspections-table { min-width: 460px; }
+.inspection-live-workbench { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+.inspection-live-reading-panel {
+  min-width: 0; padding: 14px; border: 1px solid #e0e6ef; border-radius: 16px; background: #fff;
+}
+.inspection-live-reading-panel .inspection-live-section-header { padding: 0 3px 10px; }
+.inspection-live-reading-panel .inspection-live-sensors { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.inspection-live-reading-panel .inspection-live-sensor { position: relative; display: grid; grid-template-columns: minmax(100px, 1fr) minmax(76px, 1fr); align-items: center; gap: 5px 14px; padding: 10px; border-radius: 9px; background: #f9fbff; box-shadow: none; }
+.inspection-live-reading-panel .inspection-live-sensor-header { grid-column: 1; }
+.inspection-live-reading-panel .inspection-live-sensor-value { grid-column: 2; grid-row: 1; text-align: end; font-size: clamp(21px, 3vw, 32px); color: var(--sensor-accent); margin: 0; }
+.inspection-live-reading-panel .inspection-live-sensor-time { grid-column: 1 / -1; }
+.inspection-sensor-trend { grid-column: 1 / -1; width: 100%; height: 42px; border-radius: 5px; background: #eff4fb; }
+.inspection-sensor-trend polyline { fill: none; stroke: var(--sensor-accent); stroke-width: 1.65; vector-effect: non-scaling-stroke; }
+.inspection-live-workbench .inspection-live-actions { grid-column: 1; grid-row: 2; }
+.inspection-live-workbench .inspection-live-history { grid-column: 2; grid-row: 1 / span 2; }
+.inspection-live-workbench .inspection-live-history .inspections-table-wrapper { max-height: 315px; }
+.inspection-live-workbench .inspection-live-history .inspections-table { min-width: 0; }
+.inspection-live-workbench .inspection-live-history td, .inspection-live-workbench .inspection-live-history th { font-size: 11px; padding: 8px; }
+@media (max-width: 1000px) {
+  .inspection-live-workbench { grid-template-columns: minmax(0, 1fr); }
+  .inspection-live-workbench .inspection-live-history { grid-column: 1; grid-row: auto; }
+}

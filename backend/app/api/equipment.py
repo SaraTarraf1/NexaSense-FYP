@@ -221,9 +221,14 @@ def delete_equipment(
     equipment = db.scalar(select(Equipment).where(
         Equipment.id == equipment_id,
         Equipment.user_id == current_user.id,
-    ))
+    ).with_for_update())
     if equipment is None:
         raise HTTPException(status_code=404, detail="Equipment not found.")
+    active_inspection = db.scalar(select(Inspection.id).where(
+        Inspection.equipment_id == equipment.id, Inspection.status == "active",
+    ).limit(1))
+    if active_inspection is not None:
+        raise HTTPException(status_code=409, detail="End the active inspection before deleting this equipment.")
     try:
         db.delete(equipment)
         db.commit()
