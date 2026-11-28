@@ -45,7 +45,8 @@ def get_equipment_monitoring(
     )
 
     is_live = (
-        inspection is not None
+        equipment.status == "active"
+        and inspection is not None
         and inspection.status == "active"
     )
 

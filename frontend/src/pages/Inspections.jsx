@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 
 import EquipmentLayout from "../components/EquipmentLayout.jsx";
+import ActionDialog from "../components/ActionDialog.jsx";
 import ScheduledInspectionAction from "../components/ScheduledInspectionAction.jsx";
 import { getAllEquipment } from "../services/equipmentService.js";
 import {
@@ -28,7 +29,7 @@ function InspectionTime({ timestamp }) {
 
 function EquipmentSelect({ id, items, value, onChange }) {
   return (
-    <>
+    <div className="inspection-field">
       <label htmlFor={id}>Equipment</label>
       <select
         id={id}
@@ -43,7 +44,7 @@ function EquipmentSelect({ id, items, value, onChange }) {
           </option>
         ))}
       </select>
-    </>
+    </div>
   );
 }
 
@@ -52,6 +53,7 @@ export default function Inspections() {
   const { search } = useLocation();
   const entry = new URLSearchParams(search);
   const preset = entry.get("equipment") ?? "";
+  const [mode, setMode] = useState(entry.get("mode") === "schedule" ? "schedule" : "start");
   const [equipment, setEquipment] = useState([]);
   const [inspections, setInspections] = useState([]);
   const [immediateEquipment, setImmediateEquipment] = useState(entry.get("mode") === "start" ? preset : "");
@@ -65,6 +67,7 @@ export default function Inspections() {
   const [notice, setNotice] = useState("");
   const [scheduleError, setScheduleError] = useState("");
   const [rowError, setRowError] = useState(null);
+  const [bookingToCancel, setBookingToCancel] = useState(null);
 
   const hasScheduledInspections = inspections.some((inspection) => inspection.status === "scheduled");
 
@@ -142,7 +145,7 @@ export default function Inspections() {
   }
 
   async function handleCancelBooking(inspectionId) {
-    if (pending !== null || !window.confirm("Cancel this inspection booking?")) return;
+    if (pending !== null) return;
     beginAction(`cancel-${inspectionId}`);
     setRowError(null);
 
@@ -188,6 +191,9 @@ export default function Inspections() {
   }
 
   const activeEquipment = equipment.filter((item) => item.status === "active");
+  const selectedEquipment = mode === "schedule" ? scheduledEquipment : immediateEquipment;
+  const canSubmit = !loading && pending === null &&
+    activeEquipment.some((item) => String(item.id) === selectedEquipment);
   const nameById = new Map(equipment.map((item) => [item.id, item.name]));
   const equipmentName = (id) => nameById.get(id) ?? `Equipment #${id}`;
   const scheduled = inspections
@@ -209,11 +215,22 @@ export default function Inspections() {
           <p>No active equipment available. <Link to="/equipment">View equipment</Link></p>
         )}
 
-        <div className="inspections-form-grid">
-          <section className="inspections-card">
-            <h2>Start new inspection</h2>
-            <form onSubmit={(event) => {
+        <section className="inspections-card inspection-compose" aria-labelledby="inspection-compose-title">
+          <header className="inspection-compose-header">
+            <h2 id="inspection-compose-title">New inspection</h2>
+            <div className="inspection-mode" role="group" aria-label="Inspection timing">
+              <button type="button" aria-pressed={mode === "start"} onClick={() => setMode("start")}>
+                Start now
+              </button>
+              <button type="button" aria-pressed={mode === "schedule"} onClick={() => setMode("schedule")}>
+                Schedule for later
+              </button>
+            </div>
+          </header>
+          {mode === "start" ? (
+            <form className="inspection-compose-form inspection-start-form" onSubmit={(event) => {
               event.preventDefault();
+              if (!canSubmit) return;
               void start("immediate", () => startInspection(Number(immediateEquipment)));
             }}>
               <EquipmentSelect
@@ -222,50 +239,52 @@ export default function Inspections() {
                 value={immediateEquipment}
                 onChange={setImmediateEquipment}
               />
-              <button type="submit" disabled={loading || pending !== null || activeEquipment.length === 0}>
+              <button type="submit" disabled={!canSubmit}>
                 {pending === "immediate" ? "Starting…" : "Start Inspection"}
               </button>
             </form>
-          </section>
-          <section className="inspections-card">
-            <h2>Schedule inspection</h2>
-            <form onSubmit={handleSchedule}>
+          ) : (
+            <form className="inspection-compose-form inspection-schedule-form" onSubmit={handleSchedule}>
               <EquipmentSelect
                 id="schedule-equipment"
                 items={activeEquipment}
                 value={scheduledEquipment}
                 onChange={setScheduledEquipment}
               />
-              <label htmlFor="schedule-time">Scheduled date and time</label>
-              <input
-                id="schedule-time"
-                type="datetime-local"
-                value={scheduledTime}
-                min={localDateTime(new Date(now))}
-                onChange={(event) => setScheduledTime(event.target.value)}
-                aria-describedby="schedule-time-zone"
-                required
-              />
-              <small id="schedule-time-zone">Time zone {timeZone}</small>
+              <div className="inspection-field">
+                <label htmlFor="schedule-time">Scheduled date and time</label>
+                <input
+                  id="schedule-time"
+                  type="datetime-local"
+                  value={scheduledTime}
+                  min={localDateTime(new Date(now))}
+                  onChange={(event) => setScheduledTime(event.target.value)}
+                  aria-describedby="schedule-time-zone"
+                  required
+                />
+                <small id="schedule-time-zone">Time zone · {timeZone}</small>
+              </div>
+              <div className="inspection-field inspection-schedule-notes">
+                <label htmlFor="schedule-notes">Notes <span>(optional)</span></label>
+                <textarea
+                  id="schedule-notes"
+                  value={notes}
+                  onChange={(event) => setNotes(event.target.value)}
+                  maxLength={1000}
+                  rows={2}
+                />
+              </div>
               {scheduleError && <p className="inspections-error" role="alert">{scheduleError}</p>}
-              <label htmlFor="schedule-notes">Notes (optional)</label>
-              <textarea
-                id="schedule-notes"
-                value={notes}
-                onChange={(event) => setNotes(event.target.value)}
-                maxLength={1000}
-                rows={3}
-              />
-              <button type="submit" disabled={loading || pending !== null || activeEquipment.length === 0}>
+              <button type="submit" disabled={!canSubmit || !scheduledTime}>
                 {pending === "schedule" ? "Saving…" : "Save scheduled inspection"}
               </button>
             </form>
-          </section>
-        </div>
+          )}
+        </section>
 
         {!loading && (
           <>
-            <section className="inspections-card">
+            <section className="inspections-card inspection-records">
               <h2>Scheduled inspections</h2>
               {scheduled.length === 0 ? <p>No scheduled inspections.</p> : (
                 <div className="inspections-table-wrapper">
@@ -288,7 +307,7 @@ export default function Inspections() {
                               busy={pending !== null}
                               starting={pending === inspection.id}
                               cancelling={pending === `cancel-${inspection.id}`}
-                              onCancel={() => handleCancelBooking(inspection.id)}
+                              onCancel={() => setBookingToCancel(inspection.id)}
                               onStart={() => start(inspection.id, () => startScheduledInspection(inspection.id))}
                             />
                             {rowError?.id === inspection.id && (
@@ -303,7 +322,7 @@ export default function Inspections() {
               )}
             </section>
 
-            <section className="inspections-card">
+            <section className="inspections-card inspection-records">
               <h2>Inspection history</h2>
               {history.length === 0 ? <p>No inspection history yet.</p> : (
                 <div className="inspections-table-wrapper">
@@ -339,6 +358,20 @@ export default function Inspections() {
           </>
         )}
       </div>
+      {bookingToCancel !== null && (
+        <ActionDialog
+          title="Cancel inspection booking?"
+          description={`Inspection #${bookingToCancel} will be removed from the schedule.`}
+          dismissLabel="Keep booking"
+          confirmLabel="Cancel booking"
+          tone="danger"
+          onDismiss={() => setBookingToCancel(null)}
+          onConfirm={() => {
+            void handleCancelBooking(bookingToCancel);
+            setBookingToCancel(null);
+          }}
+        />
+      )}
     </EquipmentLayout>
   );
 }

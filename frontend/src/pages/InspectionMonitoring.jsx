@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 
 import EquipmentLayout from "../components/EquipmentLayout.jsx";
+import ActionDialog from "../components/ActionDialog.jsx";
 import MonitoringConnection from "../components/MonitoringConnection.jsx";
 import { useMonitoringClock, useMonitoringPoll } from "../hooks/useMonitoringPoll.js";
 import ScheduledInspectionAction from "../components/ScheduledInspectionAction.jsx";
@@ -18,18 +19,67 @@ import {
   startScheduledInspection,
 } from "../services/inspectionService.js";
 
+import "./Inspections.css";
 import "./InspectionMonitoring.css";
 
 const SENSOR_TYPES = [
-  { type: "temperature", label: "Temperature", icon: "🌡️" },
-  { type: "vibration", label: "Vibration", icon: "〰️" },
-  { type: "thermal", label: "Thermal", icon: "🔥" },
+  { type: "temperature", label: "Temperature" },
+  { type: "vibration", label: "Vibration" },
+  { type: "thermal", label: "Thermal" },
 ];
 
 const monotonicNow = () => performance.now();
 
+const inspectionActions = {
+  start: { request: startScheduledInspection },
+  cancelBooking: {
+    request: cancelInspectionBooking,
+    dialog: {
+      title: "Cancel inspection booking?",
+      description: "This inspection will be removed from the schedule.",
+      dismissLabel: "Keep booking",
+      confirmLabel: "Cancel booking",
+      tone: "danger",
+    },
+  },
+  complete: {
+    request: completeInspection,
+    dialog: {
+      title: "Complete inspection?",
+      description: "Sensor collection will stop and the saved results will be available for review.",
+      dismissLabel: "Keep running",
+      confirmLabel: "Complete inspection",
+    },
+  },
+  cancel: {
+    request: cancelInspection,
+    dialog: {
+      title: "Cancel running inspection?",
+      description: "Sensor collection will stop and the inspection will be marked as cancelled.",
+      dismissLabel: "Keep running",
+      confirmLabel: "Cancel inspection",
+      tone: "danger",
+    },
+  },
+  fail: {
+    request: failInspection,
+    dialog: {
+      title: "Mark inspection as failed?",
+      description: "Sensor collection will stop. You can record what went wrong for later review.",
+      dismissLabel: "Keep running",
+      confirmLabel: "Mark as failed",
+      fieldLabel: "Failure reason (optional)",
+      tone: "danger",
+    },
+  },
+};
+
 function formatDate(value) {
   return value ? new Date(value).toLocaleString() : "—";
+}
+
+function InspectionTimestamp({ value }) {
+  return <time dateTime={value}>{formatDate(value)}</time>;
 }
 
 async function readInspection(inspectionId, signal) {
@@ -72,6 +122,7 @@ export default function InspectionMonitoring() {
 
 function InspectionDetails({ inspectionId }) {
   const [processing, setProcessing] = useState(false);
+  const [confirmation, setConfirmation] = useState(null);
   const [actionError, setActionError] = useState("");
   const { data, updateData, receivedMonotonicAt, ...connection } = useMonitoringPoll(inspectionId, readInspection, {
     enabled: !processing,
@@ -88,41 +139,11 @@ function InspectionDetails({ inspectionId }) {
     ? observedAt + (elapsedClock - receivedMonotonicAt)
     : NaN;
 
-  async function handleBookingAction(action) {
+  async function runInspectionAction(action, failureReason) {
     if (processing) return;
-    if (action === "cancel" && !window.confirm("Cancel this inspection booking?")) return;
-
     setProcessing(action);
     setActionError("");
-    const request = action === "start" ? startScheduledInspection : cancelInspectionBooking;
-    try {
-      const inspection = await request(inspectionId);
-      updateData((data) => ({ ...data, inspection }));
-    } catch (err) {
-      setActionError(err.message);
-    } finally {
-      setProcessing(false);
-    }
-  }
-
-  async function handleFinish(action) {
-    const outcomes = {
-      complete: { prompt: "Complete this inspection?", request: completeInspection },
-      cancel: { prompt: "Cancel this inspection?", request: cancelInspection },
-      fail: { request: failInspection },
-    };
-    const { prompt, request } = outcomes[action];
-    let failureReason;
-    if (action === "fail") {
-      failureReason = window.prompt("Mark inspection as failed? Add an optional reason.");
-      if (failureReason === null) return;
-    } else if (!window.confirm(prompt)) {
-      return;
-    }
-
-    setProcessing(true);
-    setActionError("");
-
+    const { request } = inspectionActions[action];
     try {
       const inspection = await request(inspectionId, failureReason);
       updateData((data) => ({ ...data, inspection }));
@@ -135,50 +156,50 @@ function InspectionDetails({ inspectionId }) {
 
   return (
     <EquipmentLayout breadcrumb="Live Monitoring">
-      <div className="monitoring-page">
-        <div className="monitoring-header">
+      <div className="inspection-live">
+        <header className="inspection-live-header">
           <div>
             <Link to="/inspections">← All inspections</Link>
-            <h1>Inspection #{inspectionId}</h1>
-            <p>{isScheduled || cancelledBooking ? "Equipment inspection booking" : "Equipment sensor measurements"}</p>
+            <div className="inspection-live-title">
+              <h1>Inspection #{inspectionId}</h1>
+              {inspection && (
+                <span className={`inspection-status ${inspection.status}`}>
+                  {isActive ? "In progress" : inspection.status}
+                </span>
+              )}
+            </div>
           </div>
-
-          {inspection && (
-            <span className={`inspection-status ${inspection.status}`}>
-              {inspection.status === "active" ? "In progress" : inspection.status}
-            </span>
+          {inspection?.status === "completed" && (
+            <Link className="inspection-report-link" to={`/reports?equipment=${inspection.equipment_id}&inspection=${inspection.id}`}>
+              Generate or view report
+            </Link>
           )}
-        </div>
-
-        {(isActive || isScheduled || !data || connection.error) && <MonitoringConnection {...connection} />}
+        </header>
         {actionError && <p className="inspections-error" role="alert">{actionError}</p>}
 
-        {inspection && (
-          <section className="monitoring-details">
-            <div>
-              <span>Equipment ID</span>
-              <Link to={`/equipment/${inspection.equipment_id}`}>#{inspection.equipment_id} · Equipment monitoring</Link>
-            </div>
-            {inspection.status === "completed" && <div>
-              <span>Inspection report</span>
-              <Link to={`/reports?equipment=${inspection.equipment_id}&inspection=${inspection.id}`}>Generate or view report</Link>
-            </div>}
-            {inspection.scheduled_at && (
+        <section className="inspection-live-summary" aria-label="Inspection details">
+          {(isActive || isScheduled || !data || connection.error) && <MonitoringConnection {...connection} />}
+          {inspection && (
+            <dl>
               <div>
-                <span>Scheduled for</span>
-                <strong>{formatDate(inspection.scheduled_at)}</strong>
+                <dt>Equipment</dt>
+                <dd><Link to={`/equipment/${inspection.equipment_id}`}>#{inspection.equipment_id} · View equipment</Link></dd>
               </div>
-            )}
-            <div>
-              <span>Started at</span>
-              <strong>{formatDate(inspection.started_at)}</strong>
-            </div>
-            <div>
-              <span>{cancelledBooking ? "Cancelled at" : inspection.status === "completed" ? "Completed at" : "Ended at"}</span>
-              <strong>{formatDate(inspection.ended_at)}</strong>
-            </div>
-          </section>
-        )}
+              {inspection.scheduled_at && (
+                <div><dt>Scheduled for</dt><dd><InspectionTimestamp value={inspection.scheduled_at} /></dd></div>
+              )}
+              {inspection.started_at && (
+                <div><dt>Started at</dt><dd><InspectionTimestamp value={inspection.started_at} /></dd></div>
+              )}
+              {inspection.ended_at && (
+                <div>
+                  <dt>{cancelledBooking ? "Cancelled at" : inspection.status === "completed" ? "Completed at" : "Ended at"}</dt>
+                  <dd><InspectionTimestamp value={inspection.ended_at} /></dd>
+                </div>
+              )}
+            </dl>
+          )}
+        </section>
         {inspection?.notes && (
           <section className="inspections-card">
             <h2>Inspection notes</h2>
@@ -200,21 +221,21 @@ function InspectionDetails({ inspectionId }) {
               now={now}
               busy={Boolean(processing)}
               starting={processing === "start"}
-              cancelling={processing === "cancel"}
-              onStart={() => handleBookingAction("start")}
-              onCancel={() => handleBookingAction("cancel")}
+              cancelling={processing === "cancelBooking"}
+              onStart={() => runInspectionAction("start")}
+              onCancel={() => setConfirmation("cancelBooking")}
             />
           </section>
         )}
 
         {inspection && !isScheduled && !cancelledBooking && (
           <>
-            <div className="monitoring-section-title">
-              <h2>Sensor Measurements</h2>
+            <div className="inspection-live-section-header">
+              <h2>Sensor measurements</h2>
               <span>{isActive ? "Latest validated readings" : "Final validated readings"}</span>
             </div>
 
-            <section className="monitoring-sensors">
+            <section className="inspection-live-sensors" aria-label="Sensor measurements">
               {SENSOR_TYPES.map((sensor) => {
                 const reading = latest.find(
                   (item) => item.sensor_type === sensor.type
@@ -229,31 +250,25 @@ function InspectionDetails({ inspectionId }) {
 
                 return (
                   <article
-                    className="monitoring-sensor-card"
+                    className={`inspection-live-sensor ${sensor.type}`}
                     key={sensor.type}
                   >
-                    <div className="monitoring-sensor-heading">
-                      <span>{sensor.icon}</span>
+                    <div className="inspection-live-sensor-header">
                       <h3>{sensor.label}</h3>
+                      <span className={`inspection-reading-state ${stale ? "stale" : reading ? "valid" : "missing"}`}>
+                        {stale ? "Stale" : reading ? "Valid" : "No data"}
+                      </span>
                     </div>
 
-                    <div className="monitoring-sensor-value">
+                    <div className="inspection-live-sensor-value">
                       {reading?.value ?? "—"}
                       {reading?.value != null && (
                         <small> {reading.unit}</small>
                       )}
                     </div>
 
-                    <span
-                      className={`monitoring-validation ${
-                        stale ? "stale" : reading ? "valid" : "missing"
-                      }`}
-                    >
-                      {stale ? "Stale" : reading ? "Valid" : "No data"}
-                    </span>
-
-                    <p>
-                      Last valid reading: {formatDate(reading?.timestamp)}
+                    <p className="inspection-live-sensor-time">
+                      {reading?.timestamp ? <>Last valid reading <InspectionTimestamp value={reading.timestamp} /></> : "No valid reading yet"}
                     </p>
                   </article>
                 );
@@ -261,36 +276,39 @@ function InspectionDetails({ inspectionId }) {
             </section>
 
             {inspection?.status === "active" && (
-              <section className="monitoring-actions">
+              <section className="inspection-live-actions" aria-label="Inspection actions">
                 <button
-                  className="monitoring-complete"
-                  disabled={processing}
-                  onClick={() => handleFinish("complete")}
+                  type="button"
+                  className="inspection-live-complete"
+                  disabled={Boolean(processing)}
+                  onClick={() => setConfirmation("complete")}
                 >
-                  {processing ? "Processing..." : "Complete Inspection"}
+                  {processing === "complete" ? "Completing…" : "Complete inspection"}
                 </button>
 
                 <button
-                  className="monitoring-cancel"
-                  disabled={processing}
-                  onClick={() => handleFinish("cancel")}
+                  type="button"
+                  disabled={Boolean(processing)}
+                  onClick={() => setConfirmation("cancel")}
                 >
-                  Cancel Inspection
+                  {processing === "cancel" ? "Cancelling…" : "Cancel inspection"}
                 </button>
                 <button
                   type="button"
-                  className="monitoring-fail"
-                  disabled={processing}
-                  onClick={() => handleFinish("fail")}
+                  className="inspection-live-fail"
+                  disabled={Boolean(processing)}
+                  onClick={() => setConfirmation("fail")}
                 >
-                  Mark failed
+                  {processing === "fail" ? "Saving…" : "Mark failed"}
                 </button>
               </section>
             )}
 
-            <section className="inspections-card">
-              <h2>Recent Sensor Readings</h2>
-              <p>Latest 30 measurements recorded in PostgreSQL.</p>
+            <section className="inspections-card inspection-records inspection-live-history">
+              <header className="inspection-live-section-header">
+                <h2>Recent sensor readings</h2>
+                <span>Last 30 measurements</span>
+              </header>
 
               <div className="inspections-table-wrapper">
                 <table className="inspections-table">
@@ -329,6 +347,16 @@ function InspectionDetails({ inspectionId }) {
           </>
         )}
       </div>
+      {confirmation && (
+        <ActionDialog
+          {...inspectionActions[confirmation].dialog}
+          onDismiss={() => setConfirmation(null)}
+          onConfirm={(failureReason) => {
+            void runInspectionAction(confirmation, failureReason);
+            setConfirmation(null);
+          }}
+        />
+      )}
     </EquipmentLayout>
   );
 }

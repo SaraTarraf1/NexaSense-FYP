@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
 from app.api.auth import get_current_user, get_db
+from app.api.equipment import get_db as get_equipment_db, router as equipment_router
 from app.api.equipment_monitoring import router as monitoring_router
 from app.api.inspections import router as inspections_router
 from app.api.sensor_readings import router as readings_router
@@ -30,6 +31,7 @@ def inspection_api(monkeypatch):
         connection.exec_driver_sql("PRAGMA foreign_keys = ON")
         Base.metadata.create_all(connection)
     app = FastAPI()
+    app.include_router(equipment_router)
     app.include_router(inspections_router)
     app.include_router(monitoring_router)
     app.include_router(readings_router)
@@ -60,10 +62,46 @@ def inspection_api(monkeypatch):
             owner_id = owner.id
             db.commit()
             app.dependency_overrides[get_db] = lambda: db
+            app.dependency_overrides[get_equipment_db] = lambda: db
             app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(id=owner_id)
             yield app, client, db, equipment, Clock
     finally:
         engine.dispose()
+
+
+def test_deactivating_equipment_cancels_collection_and_records_end_time(inspection_api):
+    _, client, db, equipment, clock = inspection_api
+    equipment_url = f"/api/equipment/{equipment.id}"
+    data = {"equipment_id": equipment.id}
+    booking = client.post("/api/inspections/schedule", json={
+        **data, "scheduled_at": (clock.current + timedelta(minutes=10)).isoformat()
+    })
+    assert booking.status_code == 201, booking.text
+    started = client.post("/api/inspections", json=data)
+    assert started.status_code == 201, started.text
+    inspection_id = started.json()["id"]
+    inspection_url = f"/api/inspections/{inspection_id}"
+    assert collect_inspection_readings(db, inspection_id)
+    db.commit()
+    before = client.get(f"{inspection_url}/readings").json()
+    assert before
+    assert client.get(f"{equipment_url}/monitoring").json()["is_live"] is True
+
+    updated = client.put(equipment_url, json={"status": "inactive"})
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["status"] == "inactive"
+    closed = client.get(inspection_url).json()
+    assert closed["status"] == "cancelled"
+    assert closed["ended_at"] is not None
+    assert client.get(f"{equipment_url}/monitoring").json()["is_live"] is False
+    assert collect_inspection_readings(db, inspection_id) == []
+    assert client.get(f"{inspection_url}/readings").json() == before
+    assert client.get(f"/api/inspections/{booking.json()['id']}").json()["status"] == "scheduled"
+    assert client.post("/api/inspections", json=data).status_code == 409
+
+    assert client.put(equipment_url, json={"status": "active"}).status_code == 200
+    assert client.get(inspection_url).json() == closed
+    assert client.post("/api/inspections", json=data).status_code == 201
 
 
 def test_scheduling_requires_a_future_time_and_rejects_the_same_slot(inspection_api):

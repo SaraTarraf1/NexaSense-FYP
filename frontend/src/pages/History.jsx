@@ -121,11 +121,12 @@ export function RecordTable({ items, section }) {
     rows = items.map(item => [<InspectionLink id={item.id} />, formatDate(item.scheduled_at), formatDate(item.started_at),
       formatDate(item.ended_at), label(item.status), <HealthStatusBadge status={item.health_status} />]);
   } else if (section === "faults") {
-    headings = ["Classified at", "Inspection", "Status", "Findings and evidence"];
+    headings = ["Classified at", "Inspection", "Severity", "Status", "Findings and evidence"];
     rows = items.map(item => [formatDate(item.classified_at), <InspectionLink id={item.source_reading.inspection_id} />,
+      item.severity ? <HealthStatusBadge status={item.severity} /> : "—",
       label(item.status), <>{item.message}{item.missing_sensor_types.length > 0 && <p>Missing sensors: {item.missing_sensor_types.map(sensorLabel).join(", ")}</p>}
       {item.matches.map(match => <details key={match.rule_id}>
-        <summary>{label(match.fault_type)} · {match.rule_id}</summary>
+        <summary>{label(match.fault_type)} · {match.rule_id}{match.severity && <> <HealthStatusBadge status={match.severity} /></>}</summary>
         <ul>{match.evidence.map(reading => <li key={reading.id}>{sensorLabel(reading.sensor_type)} · {formatValue(reading.value)} {reading.unit} · {formatDate(reading.timestamp)}</li>)}</ul>
       </details>)}</>]);
   } else {
@@ -182,14 +183,14 @@ function Analysis({ query }) {
   if (error) return <p className="equipment-error" role="alert">{error}</p>;
   if (!summary) return <p role="status">Loading historical analysis…</p>;
   return <>
-    <Summary data={summary} />
-    <section className="history-card">
+    <section className="history-card history-records-card">
       <h2>Historical records</h2>
-      <div className="history-sections" aria-label="Record type">{Object.entries(sections).map(([value, name]) =>
+      <div className="history-sections" role="group" aria-label="Record type">{Object.entries(sections).map(([value, name]) =>
         <button key={value} aria-pressed={section === value} onClick={() => { setSection(value); setOffset(0); }}>{name}</button>
       )}</div>
       <Records query={query} section={section} offset={offset} setOffset={setOffset} />
     </section>
+    <Summary data={summary} />
   </>;
 }
 
@@ -232,8 +233,8 @@ function HistoryFilters({ equipment, section }) {
   }
 
   return <div className="history-page">
-    <header><h1>Historical Data and Trend Analysis</h1><p>Review recorded measurements, diagnostics and equipment health across inspections.</p></header>
-    <form className="history-card history-filters" onSubmit={apply} noValidate>
+    <header className="workspace-page-header"><h1>Equipment history</h1></header>
+    <form className="history-card history-filters history-range-filters" onSubmit={apply} noValidate>
       <label>Equipment<select name="equipment" value={filters.equipment} onChange={update} required>
         <option value="">Select equipment</option>
         {filters.equipment && !choices?.data?.some(item => String(item.id) === filters.equipment) &&
@@ -248,6 +249,9 @@ function HistoryFilters({ equipment, section }) {
     {choices?.error && <p role="alert">{choices.error}</p>}
     {choices?.data?.length === 0 && <p>Register equipment to begin analyzing inspection history. <Link to="/equipment/new">Register equipment</Link></p>}
     {error && <p role="alert" className="equipment-error">{error}</p>}
+    {!query && !error && choices?.data?.length > 0 && (
+      <section className="history-card workspace-empty"><h2>Review past inspections</h2><p>Select equipment and a date range, then choose Analyze.</p></section>
+    )}
     {query && <Analysis key={revision} query={query} />}
   </div>;
 }

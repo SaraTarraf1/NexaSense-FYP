@@ -1,31 +1,18 @@
 
+.equipment-page:has(.inspections-page) {
+  background: #f5f7fc;
+}
+
 .inspections-page {
   display: flex;
   flex-direction: column;
-  gap: 28px;
+  gap: 20px;
 }
 
 .inspections-header h1 {
-  font-size: 30px;
-  margin: 8px 0;
-}
-
-.inspections-header p {
-  color: #64748b;
-}
-
-.inspections-eyebrow {
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 1.5px;
-  color: #2563eb !important;
-}
-
-.inspections-form-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: start;
-  gap: 18px;
+  font-size: clamp(28px, 3vw, 38px);
+  letter-spacing: -.035em;
+  margin: 4px 0 0;
 }
 
 .inspections-card {
@@ -43,17 +30,6 @@
 .inspections-card > p {
   color: #64748b;
   margin-bottom: 22px;
-}
-
-.inspections-card form {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  max-width: 520px;
-}
-
-.inspections-card label {
-  font-weight: 600;
 }
 
 .inspections-card select,
@@ -90,6 +66,94 @@
   opacity: 0.5;
   cursor: not-allowed;
 }
+
+.inspections-page .inspections-card {
+  min-width: 0;
+  padding: 0;
+  border-color: #e0e6ef;
+  box-shadow: 0 2px 4px #16223605;
+}
+
+.inspection-compose-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px 20px;
+  padding: 16px 22px;
+  border-bottom: 1px solid #edf0f5;
+}
+
+.inspection-compose-header h2,
+.inspection-records h2 {
+  margin: 0;
+  font-size: 18px;
+  letter-spacing: -.02em;
+}
+
+.inspection-mode {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 10px;
+  background: #eaf0f6;
+}
+
+.inspection-compose .inspection-mode button {
+  flex: 1 0 auto;
+  padding: 7px 12px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: #4b5d75;
+  font-size: 13px;
+}
+
+.inspection-compose .inspection-mode button[aria-pressed="true"] {
+  border-color: #dfe7ef;
+  background: #fff;
+  color: #172236;
+  box-shadow: 0 1px 2px #1622360d;
+}
+
+.inspection-compose-form {
+  display: grid;
+  align-items: start;
+  gap: 14px 18px;
+  padding: 18px 22px 22px;
+}
+
+.inspection-start-form {
+  grid-template-columns: minmax(0, 480px) auto;
+  justify-content: start;
+  align-items: end;
+}
+
+.inspection-schedule-form {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.inspection-field { display: grid; gap: 6px; min-width: 0; }
+.inspection-field label { font-size: 13px; font-weight: 650; }
+.inspection-field label span, .inspection-field small { color: #64748b; font-weight: 400; }
+.inspection-compose .inspection-field :is(select, input, textarea) { min-height: 42px; padding: 9px 11px; font-size: 14px; }
+.inspection-schedule-notes, .inspection-schedule-form .inspections-error { grid-column: 1 / -1; margin: 0; }
+.inspection-compose .inspection-compose-form button[type="submit"] { min-height: 42px; padding: 9px 14px; background: #087f80; font-size: 14px; }
+.inspection-compose .inspection-compose-form button[type="submit"]:hover:not(:disabled) { background: #066b6d; }
+.inspection-schedule-form button[type="submit"] { grid-column: 1 / -1; justify-self: end; }
+
+.inspection-records h2 { padding: 16px 22px; }
+.inspection-records > p { margin: 0; padding: 14px 22px 18px; border-top: 1px solid #edf0f5; font-size: 14px; }
+.inspection-records .inspections-table-wrapper { border-radius: 0 0 16px 16px; }
+.inspection-records .inspections-table { min-width: 680px; font-size: 14px; }
+.inspection-records .inspections-table :is(th, td) { padding: 11px 16px; border-color: #edf0f5; }
+.inspection-records .inspections-table :is(th, td):first-child { padding-left: 22px; }
+.inspection-records .inspections-table th { border-top: 1px solid #edf0f5; background: #f8fafc; white-space: nowrap; }
+.inspection-records .inspections-table tr:last-child td { border-bottom: 0; }
+.inspection-records .inspections-table a { color: #087678; font-weight: 600; white-space: nowrap; }
+.inspection-records .inspections-table a:hover { text-decoration: underline; }
+.inspection-records .inspection-status.cancelled { background: #edf2f7; color: #475569; }
 
 .inspections-success {
   background: #ecfdf5;
@@ -162,17 +226,14 @@
 }
 
 @media (max-width: 700px) {
-  .inspections-form-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
   .inspections-card {
     padding: 18px;
   }
 
-  .inspections-header h1 {
-    font-size: 24px;
-  }
+  .inspection-compose-header, .inspection-compose-form { padding-inline: 16px; }
+  .inspection-compose-form { grid-template-columns: minmax(0, 1fr); }
+  .inspection-mode { width: 100%; }
+  .inspection-compose-form button[type="submit"] { justify-self: stretch; }
 }
 
 

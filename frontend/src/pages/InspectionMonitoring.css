@@ -1,183 +1,73 @@
+.equipment-page:has(.inspection-live) { background: #f5f7fc; }
+.inspection-live { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; min-width: 0; }
 
-.monitoring-page {
+.inspection-live-header,
+.inspection-live-title,
+.inspection-live-section-header {
   display: flex;
-  flex-direction: column;
-  gap: 26px;
-}
-
-.monitoring-header {
-  display: flex;
-  justify-content: space-between;
   align-items: center;
-  gap: 16px;
   flex-wrap: wrap;
+  gap: 10px 14px;
 }
 
-.monitoring-header h1 {
-  font-size: 30px;
-  margin: 12px 0 6px;
-}
+.inspection-live-header, .inspection-live-section-header { justify-content: space-between; }
+.inspection-live-header a, .inspection-live-summary a { color: #087678; font-size: 13px; font-weight: 600; }
+.inspection-live-header a:hover, .inspection-live-summary a:hover { text-decoration: underline; }
+.inspection-live-title { margin-top: 6px; }
+.inspection-live-title h1 { margin: 0; font-size: clamp(28px, 3vw, 38px); letter-spacing: -.035em; }
+.inspection-live .inspection-report-link { padding: 8px 12px; border: 1px solid #d7e4eb; border-radius: 8px; background: #fff; }
 
-.monitoring-header p {
-  color: #64748b;
-}
-
-.monitoring-header a {
-  color: #2563eb;
-  text-decoration: none;
-}
-
-.monitoring-details {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 16px;
-  padding: 22px;
-  background: white;
-  border: 1px solid #e2e8f0;
-  border-radius: 16px;
-}
-
-.monitoring-details div {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.monitoring-details span {
-  color: #64748b;
-  font-size: 13px;
-}
-
-.monitoring-details strong {
-  font-size: 14px;
-}
-
-.monitoring-section-title {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-}
-
-.monitoring-section-title h2 {
-  font-size: 20px;
-  margin: 0;
-}
-
-.monitoring-section-title span {
-  color: #64748b;
-  font-size: 13px;
-}
-
-.monitoring-sensors {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 18px;
-}
-
-.monitoring-sensor-card {
-  background: white;
-  border: 1px solid #e2e8f0;
-  border-radius: 16px;
-  padding: 24px;
+.inspection-live-summary,
+.inspection-live-sensor,
+.inspection-live-history {
   min-width: 0;
+  border: 1px solid #e0e6ef;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 2px 4px #16223605;
 }
 
-.monitoring-sensor-heading {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.monitoring-sensor-heading h3 {
+.inspection-live-summary .monitoring-connection { margin: 0; border: 0; border-radius: 15px 15px 0 0; padding: 9px 17px; }
+.inspection-live-summary .monitoring-connection:not(:last-child) { border-bottom: 1px solid #edf0f5; }
+.inspection-live-summary .monitoring-connection:last-child { border-radius: 15px; }
+.inspection-live-summary dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr));
+  gap: 12px 20px;
   margin: 0;
-  font-size: 16px;
+  padding: 13px 17px 15px;
 }
+.inspection-live-summary dt { color: #64748b; font-size: 12px; }
+.inspection-live-summary dd { margin: 4px 0 0; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
 
-.monitoring-sensor-value {
-  font-size: 34px;
-  font-weight: 700;
-  margin: 22px 0 14px;
-  overflow-wrap: anywhere;
-}
+.inspection-live-section-header h2 { margin: 0; font-size: 18px; letter-spacing: -.02em; }
+.inspection-live-section-header > span { color: #64748b; font-size: 13px; }
+.inspection-live-sensors { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 205px), 1fr)); gap: 14px; }
+.inspection-live-sensor { --sensor-accent: #b96144; padding: 15px 17px; }
+.inspection-live-sensor.vibration { --sensor-accent: #7653b6; }
+.inspection-live-sensor.thermal { --sensor-accent: #087f80; }
+.inspection-live-sensor-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 10px; }
+.inspection-live-sensor-header h3 { display: flex; align-items: center; gap: 7px; margin: 0; font-size: 14px; }
+.inspection-live-sensor-header h3::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--sensor-accent); }
+.inspection-live-sensor-value { margin: 9px 0 8px; font-size: clamp(27px, 3vw, 37px); font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.inspection-live-sensor-value small { color: #64748b; font-size: 14px; font-weight: 500; }
+.inspection-live-sensor-time { display: flex; flex-wrap: wrap; gap: 3px 6px; margin: 0; color: #64748b; font-size: 12px; }
+.inspection-live-sensor-time time { color: #475569; }
 
-.monitoring-sensor-value small {
-  font-size: 16px;
-  font-weight: 500;
-  color: #64748b;
-}
+.inspection-reading-state { padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; text-transform: capitalize; white-space: nowrap; }
+.inspection-reading-state.valid { background: #dcfce7; color: #166534; }
+.inspection-reading-state.invalid { background: #fee2e2; color: #b91c1c; }
+.inspection-reading-state.missing, .inspection-reading-state.stale { background: #fff3cd; color: #92400e; }
 
-.monitoring-validation {
-  display: inline-block;
-  padding: 5px 10px;
-  border-radius: 20px;
-  font-size: 12px;
-  text-transform: capitalize;
-}
+.inspection-live-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.inspection-live-actions button { min-height: 41px; padding: 8px 13px; border: 1px solid #dce4ef; border-radius: 8px; background: #fff; color: #334155; font-size: 13px; font-weight: 600; }
+.inspection-live-actions button:hover:not(:disabled) { background: #edf2f7; }
+.inspection-live-actions .inspection-live-complete { border-color: #087f80; background: #087f80; color: #fff; }
+.inspection-live-actions .inspection-live-complete:hover:not(:disabled) { background: #066b6d; }
+.inspection-live-actions .inspection-live-fail { color: #a32624; }
+.inspection-live-actions .inspection-live-fail:hover:not(:disabled) { background: #fff1f1; }
 
-.monitoring-validation.valid {
-  background: #dcfce7;
-  color: #166534;
-}
-
-.monitoring-validation.invalid {
-  background: #fee2e2;
-  color: #b91c1c;
-}
-
-.monitoring-validation.missing {
-  background: #fef3c7;
-  color: #92400e;
-}
-
-.monitoring-sensor-card p {
-  font-size: 12px;
-  color: #64748b;
-  margin-top: 16px;
-}
-
-.monitoring-actions {
-  display: flex;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.monitoring-actions button {
-  border: none;
-  border-radius: 9px;
-  padding: 13px 20px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.monitoring-actions button:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.monitoring-complete {
-  background: #2563eb;
-  color: white;
-}
-
-.monitoring-fail {
-  background: #9f1239;
-  color: #fff;
-}
-
-.monitoring-cancel {
-  background: #fee2e2;
-  color: #b91c1c;
-}
-
-@media (max-width: 850px) {
-  .monitoring-sensors,
-  .monitoring-details {
-    grid-template-columns: 1fr;
-  }
-}
-
-.monitoring-validation.stale {
-  background: #fff3cd;
-  color: #92400e;
-}
+.inspection-live .inspection-live-history { padding: 0; }
+.inspection-live-history .inspection-live-section-header { padding: 14px 17px; }
+.inspection-live-history .inspection-live-section-header h2 { padding: 0; }
+.inspection-live-history .inspections-table { min-width: 460px; }

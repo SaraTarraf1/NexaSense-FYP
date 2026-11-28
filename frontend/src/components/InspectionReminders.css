@@ -173,6 +173,23 @@
   position: static;
 }
 
+.equipment-topbar .inspection-reminders-trigger {
+  position: relative;
+  width: 36px;
+  padding: 0;
+  border-color: transparent;
+}
+
+.equipment-topbar .inspection-reminders-label { display: none; }
+.equipment-topbar .inspection-reminders-count {
+  position: absolute;
+  inset: 1px 0 auto auto;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 3px;
+  font-size: 9px;
+}
+
 :is(.equipment-topbar, .dashboard-header) .inspection-reminders-panel {
   inset: calc(100% + 4px) var(--reminders-gutter) auto auto;
   width: min(344px, calc(100% - 2 * var(--reminders-gutter)));

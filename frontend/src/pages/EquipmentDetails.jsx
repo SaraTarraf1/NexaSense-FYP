@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import EquipmentAlerts from "../components/EquipmentAlerts";
+import EquipmentHistoryPreview from "../components/EquipmentHistoryPreview";
 import EquipmentLayout from "../components/EquipmentLayout";
 import MonitoringConnection from "../components/MonitoringConnection";
 import { HealthStatusBadge } from "../components/EquipmentHealthAssessment";
@@ -131,9 +132,9 @@ function EquipmentDetailsView({ equipmentId }) {
         <div className="eq-detail-tabs" role="tablist" aria-label="Equipment details">{tabs.map(([value, label], index) => <button key={value} id={`eq-tab-${value}`} role="tab" aria-selected={tab === value} aria-controls="eq-detail-panel" tabIndex={tab === value ? 0 : -1} onKeyDown={event => tabKeyDown(event, index)} onClick={() => setTab(value)}>{label}</button>)}</div>
         <div id="eq-detail-panel" role="tabpanel" aria-labelledby={`eq-tab-${tab}`} tabIndex={0}>
           {tab === "overview" && <EquipmentMonitoringPanel {...monitoringState} onOpenAlerts={() => setTab("alerts")} />}
-          {tab === "sensors" && <section className="eq-detail-card"><h2>Sensor history</h2><Link to={`/history?equipment=${equipment.id}`}>Analyze this equipment's sensor history</Link></section>}
+          {tab === "sensors" && <EquipmentHistoryPreview key="readings" equipmentId={equipment.id} section="readings" monitoring={monitoringState.monitoring} monitoringError={monitoringState.error} />}
           {tab === "health" && <EquipmentMonitoringPanel {...monitoringState} healthAndFaults />}
-          {tab === "inspections" && <section className="eq-detail-card"><h2>Inspections</h2><Link to={`/history?equipment=${equipment.id}&section=inspections`}>View inspection history</Link></section>}
+          {tab === "inspections" && <EquipmentHistoryPreview key="inspections" equipmentId={equipment.id} section="inspections" />}
           {tab === "alerts" && <EquipmentAlerts key={equipment.id} equipmentId={equipment.id} />}
           {tab === "profile" && <section className="eq-detail-card"><div className="eq-card-heading"><h2>Equipment profile</h2><Link className="eq-text-link" to={`/equipment/${equipment.id}/edit`}>Edit profile →</Link></div><dl className="equipment-details-grid">{[["Identifier", equipment.identifier], ["Name", equipment.name], ["Type", equipment.equipment_type], ["Location", equipment.location], ["Manufacturer", equipment.manufacturer], ["Model", equipment.model], ["Serial number", equipment.serial_number], ["Status", equipment.status], ["Installation date", formatDate(equipment.installation_date, true)], ["Registered on", formatDate(equipment.created_at)], ["Last updated", formatDate(equipment.updated_at)]].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value || "Not specified"}</dd></div>)}</dl><div className="equipment-details-description"><span>Notes</span><p>{equipment.description || "No notes provided."}</p></div></section>}
         </div>

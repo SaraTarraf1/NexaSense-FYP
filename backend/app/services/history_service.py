@@ -11,6 +11,7 @@ from app.models.sensor import Sensor
 from app.models.sensor_reading import SensorReading as Reading
 from app.schemas.history import HistoryInspection, HistoryReading
 from app.schemas.inspection import InspectionResponse
+from app.services.alert_configuration import get_fault_alert_severity
 
 
 def count_rows(db, query):
@@ -123,24 +124,35 @@ class History:
                 (reading.inspection_id, reading.id): reading_detail(reading, sensor_type)
                 for reading, sensor_type in self.db.execute(self.evidence.where(Reading.id.in_(evidence_ids)))
             }
-        return [
-            {
-                "source_reading": reading_detail(reading, sensor_type),
-                "classified_at": fault.classified_at,
-                "status": fault.status,
-                "message": fault.message,
-                "missing_sensor_types": fault.missing_sensor_types,
-                "matches": [
-                    {**match, "evidence": [
+        details = []
+        for reading, sensor_type, fault in rows:
+            matches = [
+                {
+                    **match,
+                    "severity": get_fault_alert_severity(fault.status, match["fault_type"]),
+                    "evidence": [
                         evidence[(reading.inspection_id, identity)]
                         for identity in match["evidence_reading_ids"]
                         if (reading.inspection_id, identity) in evidence
-                    ]}
-                    for match in fault.matches
-                ],
-            }
-            for reading, sensor_type, fault in rows
-        ]
+                    ],
+                }
+                for match in fault.matches
+            ]
+            severities = {match["severity"] for match in matches}
+            severity = next(
+                (level for level in ("critical", "warning") if level in severities),
+                get_fault_alert_severity(fault.status),
+            )
+            details.append({
+                "source_reading": reading_detail(reading, sensor_type),
+                "classified_at": fault.classified_at,
+                "status": fault.status,
+                "severity": severity,
+                "message": fault.message,
+                "missing_sensor_types": fault.missing_sensor_types,
+                "matches": matches,
+            })
+        return details
 
     def page(self, section, offset, limit):
         db = self.db

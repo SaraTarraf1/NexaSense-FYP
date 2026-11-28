@@ -36,7 +36,7 @@ export default function EquipmentWorkspace({ mode }) {
   }, []);
   const selection = registry?.data?.find(item => String(item.id) === equipmentId);
   const isAlerts = mode === "alerts";
-  const title = isAlerts ? "Alerts and notifications" : "Equipment monitoring";
+  const title = isAlerts ? "Alerts" : "Equipment monitoring";
 
   function update(key, value) {
     const next = new URLSearchParams(params);
@@ -46,8 +46,8 @@ export default function EquipmentWorkspace({ mode }) {
   }
 
   return <EquipmentLayout breadcrumb={isAlerts ? "Alerts" : "Monitoring"}><div className="history-page">
-    <header><h1>{title}</h1><p>{isAlerts ? "Review open alerts and previous notifications by equipment." : "Open live inspection readings or the most recent recorded measurements."}</p></header>
-    <div className="history-card history-filters">
+    <header className="workspace-page-header"><h1>{title}</h1></header>
+    <div className="history-card history-filters workspace-equipment-filters">
       <label>Equipment<select value={selection ? equipmentId : ""} onChange={event => update("equipment", event.target.value)}>
         <option value="">Select equipment</option>
         {registry?.data?.map(item => <option key={item.id} value={item.id}>{item.name} · {item.identifier}</option>)}
@@ -60,10 +60,12 @@ export default function EquipmentWorkspace({ mode }) {
     {registry?.error && <p role="alert">{registry.error}</p>}
     {registry?.data?.length === 0 && <p>No equipment registered. <Link to="/equipment/new">Register equipment</Link></p>}
     {registry?.data && equipmentId && !selection && <p role="alert">Access denied or equipment unavailable.</p>}
+    {isAlerts && !equipmentId && registry?.data?.length > 0 && (
+      <section className="history-card workspace-empty"><h2>Choose equipment</h2><p>Select equipment to review its alerts and notification delivery.</p></section>
+    )}
     {selection && <section aria-label={selection.name}>
-      <h2><Link to={`/equipment/${selection.id}`}>{selection.name}</Link></h2>
-      {isAlerts ? <EquipmentAlerts key={`${equipmentId}/${alertStatus}`} equipmentId={selection.id} status={alertStatus} /> :
-        <MonitoringSelection key={equipmentId} equipmentId={selection.id} />}
+      {isAlerts ? <EquipmentAlerts key={`${equipmentId}/${alertStatus}`} equipmentId={selection.id} equipmentName={selection.name} status={alertStatus} /> :
+        <><h2><Link to={`/equipment/${selection.id}`}>{selection.name}</Link></h2><MonitoringSelection key={equipmentId} equipmentId={selection.id} /></>}
     </section>}
   </div></EquipmentLayout>;
 }

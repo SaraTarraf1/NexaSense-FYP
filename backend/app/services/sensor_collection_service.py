@@ -39,7 +39,7 @@ def collect_inspection_readings(
     Collect readings for all required sensors that are due.
 
     The caller controls the database transaction.
-    Only active inspections can collect measurements.
+    Only active inspections on active equipment can collect measurements.
     """
 
     # Lock the inspection row so collection cannot overlap
@@ -60,6 +60,9 @@ def collect_inspection_readings(
 
     if equipment is None:
         raise ValueError("Inspection equipment not found.")
+
+    if equipment.status != "active":
+        return []
 
     required_types = get_required_sensor_types(
         equipment.equipment_type

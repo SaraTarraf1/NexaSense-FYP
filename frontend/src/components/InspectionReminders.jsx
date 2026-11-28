@@ -74,6 +74,7 @@ export default function InspectionReminders() {
         aria-expanded={open}
         aria-controls={panelId}
         aria-label={count ? `Inspection reminders, ${readyLabel}` : "Inspection reminders"}
+        title="Inspection reminders"
         onClick={() => setOpen((value) => !value)}
         ref={trigger}
       >

@@ -54,11 +54,11 @@ function ReportHistory({ equipment }) {
   }, [equipment, offset]);
   const current = result?.offset === offset ? result : null;
   const page = current?.data;
-  return <section className="history-card">
+  return <section className="history-card report-library">
     <h2>Saved reports</h2>
     {!current && <p role="status">Loading reports…</p>}
     {current?.error && <p role="alert">{current.error}</p>}
-    {page?.items.length === 0 && <p>No reports have been generated for this selection.</p>}
+    {page?.items.length === 0 && <p className="workspace-empty-message">No saved reports for this selection.</p>}
     {page?.items.length > 0 && <div className="history-scroll"><table>
       <thead><tr>{["Report", "Equipment", "Inspection", "Inspection date", "Generated", "Health", "PDF"].map(label => <th key={label} scope="col">{label}</th>)}</tr></thead>
       <tbody>{page.items.map(report => <tr key={report.id}>
@@ -123,7 +123,7 @@ function InspectionPicker({ equipment, preselected }) {
     {!current && <p role="status">Loading completed inspections…</p>}
     {current?.error && <p role="alert">{current.error}</p>}
     {current?.data && options.length === 0 && <p>This equipment has no completed inspections.</p>}
-    {options.length > 0 && <form className="history-filters" onSubmit={submit}>
+    {options.length > 0 && <form className="history-filters report-inspection-form" onSubmit={submit}>
       <label>Completed inspection<select value={eligible ? selection : ""} onChange={event => setSelection(event.target.value)} disabled={busy}>
         <option value="">Select inspection</option>
         {options.map(item => <option key={item.id} value={item.id}>#{item.id} · {date(item.started_at)} · Completed</option>)}
@@ -146,18 +146,23 @@ function ReportsWorkspace({ initialEquipment, initialInspection }) {
     return () => controller.abort();
   }, []);
   return <div className="history-page">
-    <header><h1>Inspection and Maintenance Reports</h1><p>Generate a saved report from a completed inspection and download it as a PDF.</p></header>
+    <header className="workspace-page-header"><h1>Inspection reports</h1></header>
     <section className="history-card">
       <h2>Generate a report</h2>
-      <div className="history-filters"><label>Equipment<select value={equipment} onChange={event => setEquipment(event.target.value)}>
+      <div className="history-filters report-generator"><label>Equipment<select value={equipment} onChange={event => setEquipment(event.target.value)}>
         <option value="">Select equipment</option>
         {equipment && !choices?.data?.some(item => String(item.id) === equipment) && <option value={equipment}>Equipment #{equipment}</option>}
         {choices?.data?.map(item => <option key={item.id} value={item.id}>{item.name} · {item.identifier}</option>)}
-      </select></label></div>
+      </select></label>
+        <div className="report-inspection-choice">
+          {equipment
+            ? <InspectionPicker key={equipment} equipment={equipment} preselected={equipment === initialEquipment ? initialInspection : ""} />
+            : <p>Choose equipment to see its completed inspections.</p>}
+        </div>
+      </div>
       {!choices && <p role="status">Loading equipment…</p>}
       {choices?.error && <p role="alert">{choices.error}</p>}
       {choices?.data?.length === 0 && <p>Register equipment to generate inspection reports.</p>}
-      {equipment && <InspectionPicker key={equipment} equipment={equipment} preselected={equipment === initialEquipment ? initialInspection : ""} />}
     </section>
     <ReportHistory key={equipment} equipment={equipment} />
   </div>;
@@ -184,12 +189,15 @@ function SavedReport({ id }) {
   const { snapshot } = report;
   const { equipment, inspection } = snapshot;
   return <div className="history-page">
-    <header>
-      <Link to={`/reports?equipment=${report.equipment_id}`}>Back to reports</Link>
-      <h1>Inspection and Maintenance Report #{report.id}</h1>
-      <p>Generated {date(report.generated_at)}</p>
+    <header className="workspace-page-header report-detail-header">
+      <div>
+        <Link to={`/reports?equipment=${report.equipment_id}`}>← Back to reports</Link>
+        <h1>Inspection report #{report.id}</h1>
+        <p>Generated {date(report.generated_at)}</p>
+      </div>
       <DownloadButton id={report.id} />
     </header>
+    <div className="report-overview">
     <section className="history-card"><h2>Equipment</h2><DetailFields entries={[
       ["Name", equipment.name], ["Identifier", equipment.identifier], ["Type", equipment.equipment_type],
       ["Location", equipment.location], ["Manufacturer", equipment.manufacturer], ["Model", equipment.model],
@@ -202,6 +210,10 @@ function SavedReport({ id }) {
       ["Ended", date(inspection.ended_at)], ["Duration", snapshot.duration_seconds == null ? null : `${snapshot.duration_seconds.toLocaleString()} s`],
       ["Notes", inspection.notes],
     ]} /></section>
+    </div>
+    <section className="history-card"><h2>Suggested maintenance actions</h2><ul>{snapshot.recommendations.map(action => <li key={action}>{action}</li>)}</ul>
+      {snapshot.limitations.length > 0 && <><h3>Analysis limitations</h3><ul>{snapshot.limitations.map(item => <li key={item}>{item}</li>)}</ul></>}
+    </section>
     <section className="history-card"><h2>Equipment health</h2><HealthStatusBadge status={snapshot.health_status} />
       {snapshot.health.length > 0 && <RecordTable items={snapshot.health} section="health" />}
     </section>
@@ -210,9 +222,6 @@ function SavedReport({ id }) {
         <HealthStatusBadge status={alert.severity} /> {alert.status} · {date(alert.created_at)} · {alert.description}
       </li>)}</ul>
     </section>}
-    <section className="history-card"><h2>Suggested maintenance actions</h2><ul>{snapshot.recommendations.map(action => <li key={action}>{action}</li>)}</ul>
-      {snapshot.limitations.length > 0 && <><h3>Analysis limitations</h3><ul>{snapshot.limitations.map(item => <li key={item}>{item}</li>)}</ul></>}
-    </section>
     <section className="history-card"><h2>Sensor statistics</h2>
       {snapshot.statistics.length ? <SensorStatistics data={snapshot.statistics} /> : <p>No valid measurements.</p>}
     </section>
