@@ -121,9 +121,31 @@ def test_records_are_paginated_ordered_and_preserve_stored_analysis(history_clie
     assert records("readings", offset=4)["items"][0]["value"] is None
     assert [item["id"] for item in records("anomalies")["items"]] == [1, 2]
     fault = records("faults")["items"][0]
+    assert fault["severity"] == fault["matches"][0]["severity"] == "critical"
     assert [item["id"] for item in fault["matches"][0]["evidence"]] == [1]
     assert [item["status"] for item in records("health")["items"]] == ["insufficient_data", "warning"]
     assert [item["health_status"] for item in records("inspections")["items"]] == ["warning", "not_evaluated"]
+
+
+def test_fault_history_uses_rule_severity_for_mixed_and_unresolved_faults(history_client):
+    app, client, _ = history_client
+    db = app.dependency_overrides[get_db]()
+    mixed = db.get(FaultClassification, 1)
+    mixed.matches = [
+        {"rule_id": "mechanical", "fault_type": "mechanical_stress", "evidence_reading_ids": [1]},
+        *mixed.matches,
+    ]
+    unresolved = db.get(FaultClassification, 2)
+    unresolved.status = "undetermined"
+    unresolved.matches = []
+    db.commit()
+
+    response = client.get("/api/equipment/1/history/faults", params=PERIOD)
+    assert response.status_code == 200, response.text
+    mixed_result, unresolved_result = response.json()["items"]
+    assert mixed_result["severity"] == "critical"
+    assert [match["severity"] for match in mixed_result["matches"]] == ["warning", "critical"]
+    assert unresolved_result["severity"] == "warning"
 
 
 def test_history_authorization_ranges_and_empty_period(history_client):

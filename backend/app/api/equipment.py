@@ -1,4 +1,6 @@
 
+from datetime import datetime, timezone
+
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -167,7 +169,7 @@ def update_equipment(
         select(Equipment).where(
             Equipment.id == equipment_id,
             Equipment.user_id == current_user.id,
-        )
+        ).with_for_update(key_share=True)
     )
 
     if equipment is None:
@@ -188,6 +190,19 @@ def update_equipment(
 
     if "identifier" in updates:
         check_identifier(db, current_user.id, updates["identifier"], equipment_id)
+
+    if updates.get("status") == "inactive":
+        # Wait for in-flight collection before recording the end time.
+        active_inspections = db.scalars(
+            select(Inspection).where(
+                Inspection.equipment_id == equipment.id,
+                Inspection.status == "active",
+            ).with_for_update()
+        ).all()
+        ended_at = datetime.now(timezone.utc)
+        for inspection in active_inspections:
+            inspection.status = "cancelled"
+            inspection.ended_at = ended_at
 
     for field, value in updates.items():
         setattr(equipment, field, value)

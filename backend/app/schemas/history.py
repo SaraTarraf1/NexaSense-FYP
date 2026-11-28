@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Generic, TypeVar
+from typing import Generic, Literal, TypeVar
 
 from pydantic import BaseModel, ConfigDict
 
@@ -16,6 +16,7 @@ class HistoryReading(SensorReadingResponse):
 class HistoryFaultMatch(BaseModel):
     rule_id: str
     fault_type: str
+    severity: Literal["warning", "critical"] | None = None
     evidence_reading_ids: list[int]
     evidence: list[HistoryReading]
 
@@ -24,6 +25,7 @@ class HistoryFault(BaseModel):
     source_reading: HistoryReading
     classified_at: datetime
     status: str
+    severity: Literal["warning", "critical"] | None = None
     message: str
     matches: list[HistoryFaultMatch]
     missing_sensor_types: list[str]
